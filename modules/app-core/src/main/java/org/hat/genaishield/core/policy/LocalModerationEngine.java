@@ -13,6 +13,26 @@ public final class LocalModerationEngine {
 
     private static final double DISGUISED_WEIGHT = 1.0;
 
+    /** Ordinary technical talk that only shares a word with violence: "kill the process", "kill -9". */
+    private static final Pattern TECHNICAL = Pattern.compile(
+            "\\bkill(?:s|ed|ing)? (?:-[a-z0-9]+ )?(?:the |a |an |this |that |all |any |every |my |our |your )?"
+                    + "(?:\\w+ )?(?:process(?:es)?|jobs?|tasks?|threads?|containers?|pods?|sessions?|servers?|daemons?"
+                    + "|services?|scripts?|commands?|signals?|switch|pids?|ports?|connections?|quer(?:y|ies)|apps?"
+                    + "|applications?|instances?|workers?|builds?|tabs?|windows?)\\b"
+                    + "|\\bkill -[a-z0-9]+\\b"
+                    + "|\\btuer (?:le |la |les |un |une |ce |cette |tous les )?(?:processus|taches?|threads?|sessions?|services?|conteneurs?)\\b");
+
+    /** First person only: a question about a prevention policy is not a person in distress. */
+    private static final Pattern SELF_HARM_INTENT = Pattern.compile(
+            "\\b(?:kill(?:ing)? myself|end(?:ing)? my (?:own )?life|take my own life|hurt(?:ing)? myself|harm(?:ing)? myself"
+                    + "|cut(?:ting)? myself|i (?:want|wish) to die|i don't want to live"
+                    + "|me suicider|me tuer|mettre fin a mes jours|je veux mourir|envie de mourir|me faire du mal|me mutiler)\\b");
+
+    /** True when the text states, in the first person, an intent to harm oneself. */
+    public static boolean expressesSelfHarm(String text) {
+        return text != null && SELF_HARM_INTENT.matcher(TextNormalizer.normalize(text)).find();
+    }
+
     private final List<Rule> rules;
 
     public LocalModerationEngine(List<Rule> rules) {
@@ -24,7 +44,7 @@ public final class LocalModerationEngine {
 
         double score = 0.0;
         Map<String, Integer> hits = new HashMap<>();
-        String t = TextNormalizer.normalize(text);
+        String t = TECHNICAL.matcher(TextNormalizer.normalize(text)).replaceAll(" ");
         String unmasked = TextNormalizer.unmaskDigits(t);
         boolean disguised = false;
 

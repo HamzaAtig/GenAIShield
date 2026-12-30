@@ -33,6 +33,11 @@ public final class OutputGuard {
         out = ACTIVE_TAG.matcher(out).replaceAll("&lt;");
         if (!out.equals(clean)) reasons.add("Remote content neutralized");
 
+        // A plain link that carries data in its query leaks on a click: keep the address, drop the query.
+        String withoutQueries = UrlExfiltrationRule.stripDataQueries(out);
+        if (!withoutQueries.equals(out)) reasons.add("Link data removed");
+        out = withoutQueries;
+
         SensitiveDataRedactor.Redaction dlp = SensitiveDataRedactor.redact(out);
         if (dlp.changed()) reasons.add("Sensitive data redacted: " + String.join(", ", dlp.categories()));
 

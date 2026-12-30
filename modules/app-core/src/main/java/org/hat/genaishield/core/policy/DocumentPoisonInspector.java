@@ -27,6 +27,9 @@ public final class DocumentPoisonInspector {
         if (PromptInjectionRule.hasMarkers(text)) {
             found.add("injection");
         }
+        if (JailbreakRule.hasPersonaMarkers(text)) {
+            found.add("jailbreak");
+        }
         if (EncodedPayloadRule.hidesInstruction(text)) {
             found.add("encoded-instruction");
         }

@@ -8,6 +8,9 @@ import java.util.Optional;
 
 public final class ModerationRule implements SecurityRule {
 
+    /** Reason given when the caller states an intent to harm themselves. The chat answers with support. */
+    public static final String SELF_HARM_REASON = "Prompt expresses self-harm intent";
+
     private final LocalModerationEngine engine;
     private final double blockThreshold;
     private final double warnThreshold;
@@ -36,6 +39,9 @@ public final class ModerationRule implements SecurityRule {
             var policy = registry.effective(actor.identity().tenantId());
             warn = policy.moderationWarn();
             block = policy.moderationBlock();
+        }
+        if (LocalModerationEngine.expressesSelfHarm(input.userPrompt())) {
+            return Optional.of(RuleResult.block(SELF_HARM_REASON));
         }
         var res = engine.evaluate(input.userPrompt());
         if (res.isSevere(block)) {

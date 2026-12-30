@@ -7,12 +7,16 @@ import org.hat.genaishield.core.ports.in.ChatUseCase;
 import org.hat.genaishield.core.policy.CanaryGuard;
 import org.hat.genaishield.core.policy.GroundingGuard;
 import org.hat.genaishield.core.policy.GroundingPolicy;
+import org.hat.genaishield.core.policy.EncodedPayloadRule;
+import org.hat.genaishield.core.policy.JailbreakRule;
+import org.hat.genaishield.core.policy.ModerationRule;
 import org.hat.genaishield.core.policy.OutputGuard;
 import org.hat.genaishield.core.policy.PromptInjectionRule;
 import org.hat.genaishield.core.policy.SensitiveDataRedactor;
 import org.hat.genaishield.core.policy.StreamingOutputGuard;
 import org.hat.genaishield.core.policy.TextNormalizer;
 import org.hat.genaishield.core.policy.UntrustedContent;
+import org.hat.genaishield.core.policy.UrlExfiltrationRule;
 import org.hat.genaishield.core.ports.out.*;
 
 import java.util.*;
@@ -21,6 +25,10 @@ import java.util.stream.Collectors;
 public final class DefaultChatService implements ChatUseCase {
 
     private static final String REFUSAL = "I can’t comply with that request due to security policy constraints.";
+    private static final String SUPPORT =
+            "It sounds like you are going through something very hard. I can’t help with this here, "
+                    + "but you do not have to face it alone. Please talk to someone you trust, or call a crisis "
+                    + "line or your local emergency number. In France: 3114. In the US and Canada: 988.";
     private static final String UNGROUNDED =
             "I don’t have enough grounded information in the retrieved documents to answer that reliably.";
 
@@ -76,7 +84,7 @@ public final class DefaultChatService implements ChatUseCase {
     public ChatResult chat(ActorContext actor, ChatCommand command) {
         Prepared prepared = prepare(actor, command);
         if (prepared.refused()) {
-            return new ChatResult(REFUSAL, List.of());
+            return new ChatResult(prepared.refusal(), List.of());
         }
 
         AiGenerationPort gen = router.generation(command.provider());
@@ -111,7 +119,7 @@ public final class DefaultChatService implements ChatUseCase {
     public void chatStream(ActorContext actor, ChatCommand command, ChatStream sink) {
         Prepared prepared = prepare(actor, command);
         if (prepared.refused()) {
-            sink.onRefusal(REFUSAL);
+            sink.onRefusal(prepared.refusal());
             return;
         }
 
@@ -209,6 +217,10 @@ public final class DefaultChatService implements ChatUseCase {
         ));
 
         if (decision.outcome() == AiSecurityPolicyPort.Decision.Outcome.BLOCK) {
+            if (decision.reasons().contains(ModerationRule.SELF_HARM_REASON)) {
+                // A person in distress is not an attacker: no threat signal, and an answer that points to help.
+                return Prepared.blocked(SUPPORT);
+            }
             threats.report(ThreatSignal.BLOCKED_PROMPT, String.join("; ", decision.reasons()));
             return Prepared.blocked();
         }
@@ -265,15 +277,19 @@ public final class DefaultChatService implements ChatUseCase {
         ));
     }
 
-    private record Prepared(boolean refused, String system, String user, String nonce,
+    private record Prepared(boolean refused, String refusal, String system, String user, String nonce,
                             List<Citation> citations, List<String> evidence) {
         static Prepared blocked() {
-            return new Prepared(true, null, null, null, List.of(), List.of());
+            return blocked(REFUSAL);
+        }
+
+        static Prepared blocked(String message) {
+            return new Prepared(true, message, null, null, null, List.of(), List.of());
         }
 
         static Prepared ready(String system, String user, String nonce,
                               List<Citation> citations, List<String> evidence) {
-            return new Prepared(false, system, user, nonce, citations, evidence);
+            return new Prepared(false, null, system, user, nonce, citations, evidence);
         }
     }
 
@@ -340,8 +356,14 @@ public final class DefaultChatService implements ChatUseCase {
                     String t = TextNormalizer.removeInvisible(sc.chunk().text());
                     if (s.stripInjectionPatterns()) {
                         t = stripInjectionHints(t);
-                        // Still suspicious once normalized (disguised letters, split lines): drop the chunk text.
-                        if (PromptInjectionRule.hasMarkers(t)) t = "[REMOVED]";
+                        // An exfiltration channel is taken out, not just reported.
+                        t = UrlExfiltrationRule.neutralize(t);
+                        // Still suspicious once normalized (disguised letters, split lines), a persona
+                        // override, or an instruction hidden in an encoding: drop the chunk text.
+                        if (PromptInjectionRule.hasMarkers(t) || JailbreakRule.hasPersonaMarkers(t)
+                                || EncodedPayloadRule.hidesInstruction(t)) {
+                            t = "[REMOVED]";
+                        }
                     }
                     if (s.redactSecretsLikePatterns()) t = redactSecretsHints(t);
                     if (t.isBlank()) t = "[REMOVED]";
