@@ -80,10 +80,24 @@ class DefaultChatServiceTest {
         assertFalse(String.join("", out.deltas).contains("confidential system text"));
     }
 
+    @Test
+    void enforce_withholds_an_ungrounded_streamed_answer_before_any_delta() {
+        var out = streamWith(new GroundingPolicy(GroundingPolicy.Mode.ENFORCE, 0.3),
+                "The canteen menu lists soup and bread today.",
+                List.of("Quantum reactors ", "achieve fusion ", "through magnetic confinement."));
+        assertNotNull(out.refusal);
+        assertTrue(out.deltas.isEmpty(), "an ungrounded answer must not be emitted delta by delta");
+        assertNull(out.citations);
+    }
+
     private record StreamOut(List<String> deltas, List<ChatUseCase.Citation> citations, String refusal) {
     }
 
     private StreamOut stream(String chunkText, List<String> deltas) {
+        return streamWith(GroundingPolicy.defaults(), chunkText, deltas);
+    }
+
+    private StreamOut streamWith(GroundingPolicy grounding, String chunkText, List<String> deltas) {
         var actor = new ActorContext(new Identity("u1", "t1"), Set.of("USER"));
         VectorStorePort store = new VectorStorePort() {
             @Override
@@ -132,7 +146,7 @@ class DefaultChatServiceTest {
         List<String> collected = new ArrayList<>();
         AtomicReference<List<ChatUseCase.Citation>> done = new AtomicReference<>();
         AtomicReference<String> refused = new AtomicReference<>();
-        new DefaultChatService(router, store, new DefaultAiSecurityPolicy(), templates, (a, e, d) -> { }, (s, d) -> { })
+        new DefaultChatService(router, store, new DefaultAiSecurityPolicy(), templates, (a, e, d) -> { }, (s, d) -> { }, grounding)
                 .chatStream(actor, new ChatUseCase.ChatCommand("s1", "Summarize", AiProviderId.MISTRAL, null),
                         new ChatUseCase.ChatStream() {
                             @Override

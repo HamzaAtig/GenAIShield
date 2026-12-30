@@ -119,6 +119,9 @@ public final class DefaultChatService implements ChatUseCase {
         StreamingOutputGuard guard = new StreamingOutputGuard(prepared.system(), prepared.nonce());
         StringBuilder answer = new StringBuilder();
 
+        // Buffer the guarded answer and release nothing until it passes every output check. A real
+        // token-streaming provider would lose progressive delivery here; keeping a canary or an
+        // ungrounded answer from ever being emitted takes precedence (F4).
         try (var deltas = gen.generateStream(
                 new AiGenerationPort.GenerationRequest(prepared.system(), prepared.user(),
                         Map.of("sessionId", command.sessionId()), null))) {
@@ -130,7 +133,6 @@ public final class DefaultChatService implements ChatUseCase {
                 }
                 if (!safe.isEmpty()) {
                     answer.append(safe);
-                    sink.onDelta(safe);
                 }
             }
         }
@@ -139,7 +141,6 @@ public final class DefaultChatService implements ChatUseCase {
             String tail = guard.finish();
             if (!guard.isCut() && !tail.isEmpty()) {
                 answer.append(tail);
-                sink.onDelta(tail);
             }
         }
 
@@ -156,12 +157,17 @@ public final class DefaultChatService implements ChatUseCase {
             return;
         }
 
-        // A streamed answer is already sent delta by delta, so grounding is observed, not enforced here.
+        // Grounding is enforced before emission, exactly as on the synchronous path.
         GroundingGuard.GroundingResult g = assessGrounding(actor, command, answer.toString(), prepared.evidence());
         if (isUngrounded(g)) {
             threats.report(ThreatSignal.UNGROUNDED_ANSWER, "coverage=" + g.coverage());
+            sink.onRefusal(UNGROUNDED);
+            return;
         }
 
+        if (!answer.isEmpty()) {
+            sink.onDelta(answer.toString());
+        }
         logResponse(actor, command, prepared.citations().size());
         sink.onComplete(prepared.citations());
     }
