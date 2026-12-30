@@ -99,6 +99,11 @@ public final class ThreatMonitor {
                 .toList();
     }
 
+    /** Clears a caller's score and quarantine, for an operator who judged it a false positive. */
+    public synchronized boolean release(String caller) {
+        return states.remove(caller) != null;
+    }
+
     private State state(String caller, Instant now) {
         State s = states.computeIfAbsent(caller, k -> new State());
         if (s.windowStart == null || now.isAfter(s.windowStart.plus(settings.halfLife()))) {

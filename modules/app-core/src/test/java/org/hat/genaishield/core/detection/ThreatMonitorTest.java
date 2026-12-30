@@ -37,6 +37,17 @@ class ThreatMonitorTest {
     }
 
     @Test
+    void an_operator_can_release_a_quarantined_caller() {
+        assertEquals(Level.QUARANTINE, monitor.record("a", ThreatSignal.HONEYTOKEN_USED).level());
+        assertFalse(monitor.suspects().isEmpty());
+
+        assertTrue(monitor.release("a"));
+        assertEquals(Level.NORMAL, monitor.assess("a").level());
+        assertTrue(monitor.suspects().isEmpty());
+        assertFalse(monitor.release("a")); // already gone
+    }
+
+    @Test
     void an_agent_that_thinks_between_two_attempts_is_still_caught() {
         for (int i = 0; i < 3; i++) {
             assertNotEquals(Level.QUARANTINE, monitor.record("a", ThreatSignal.BLOCKED_PROMPT).level());
