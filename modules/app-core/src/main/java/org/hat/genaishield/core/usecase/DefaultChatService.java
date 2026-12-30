@@ -4,6 +4,8 @@ import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.detection.ThreatSignal;
 import org.hat.genaishield.core.ports.in.ChatUseCase;
+import org.hat.genaishield.core.policy.GroundingGuard;
+import org.hat.genaishield.core.policy.GroundingPolicy;
 import org.hat.genaishield.core.policy.OutputGuard;
 import org.hat.genaishield.core.policy.PromptInjectionRule;
 import org.hat.genaishield.core.policy.SensitiveDataRedactor;
@@ -18,6 +20,8 @@ import java.util.stream.Collectors;
 public final class DefaultChatService implements ChatUseCase {
 
     private static final String REFUSAL = "I can’t comply with that request due to security policy constraints.";
+    private static final String UNGROUNDED =
+            "I don’t have enough grounded information in the retrieved documents to answer that reliably.";
 
     private final ProviderRouter router;
     private final VectorStorePort vectorStore;
@@ -25,6 +29,7 @@ public final class DefaultChatService implements ChatUseCase {
     private final PromptTemplatePort promptTemplates;
     private final AuditLogPort auditLog;
     private final ThreatSignalPort threats;
+    private final org.hat.genaishield.core.policy.GroundingPolicy grounding;
 
     public DefaultChatService(ProviderRouter router,
                               VectorStorePort vectorStore,
@@ -32,12 +37,24 @@ public final class DefaultChatService implements ChatUseCase {
                               PromptTemplatePort promptTemplates,
                               AuditLogPort auditLog,
                               ThreatSignalPort threats) {
+        this(router, vectorStore, securityPolicy, promptTemplates, auditLog, threats,
+                org.hat.genaishield.core.policy.GroundingPolicy.defaults());
+    }
+
+    public DefaultChatService(ProviderRouter router,
+                              VectorStorePort vectorStore,
+                              AiSecurityPolicyPort securityPolicy,
+                              PromptTemplatePort promptTemplates,
+                              AuditLogPort auditLog,
+                              ThreatSignalPort threats,
+                              org.hat.genaishield.core.policy.GroundingPolicy grounding) {
         this.router = Objects.requireNonNull(router, "router");
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore");
         this.securityPolicy = Objects.requireNonNull(securityPolicy, "securityPolicy");
         this.promptTemplates = Objects.requireNonNull(promptTemplates, "promptTemplates");
         this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
         this.threats = Objects.requireNonNull(threats, "threats");
+        this.grounding = grounding == null ? org.hat.genaishield.core.policy.GroundingPolicy.defaults() : grounding;
     }
 
     @Override
@@ -60,6 +77,12 @@ public final class DefaultChatService implements ChatUseCase {
             return new ChatResult(REFUSAL, List.of());
         }
 
+        GroundingGuard.GroundingResult g = assessGrounding(actor, command, checked.text(), prepared.evidence());
+        if (isUngrounded(g)) {
+            threats.report(ThreatSignal.UNGROUNDED_ANSWER, "coverage=" + g.coverage());
+            return new ChatResult(UNGROUNDED, List.of());
+        }
+
         logResponse(actor, command, prepared.citations().size());
         return new ChatResult(checked.text(), prepared.citations());
     }
@@ -74,6 +97,7 @@ public final class DefaultChatService implements ChatUseCase {
 
         AiGenerationPort gen = router.generation(command.provider());
         StreamingOutputGuard guard = new StreamingOutputGuard(prepared.system(), prepared.nonce());
+        StringBuilder answer = new StringBuilder();
 
         try (var deltas = gen.generateStream(
                 new AiGenerationPort.GenerationRequest(prepared.system(), prepared.user(),
@@ -85,6 +109,7 @@ public final class DefaultChatService implements ChatUseCase {
                     break;
                 }
                 if (!safe.isEmpty()) {
+                    answer.append(safe);
                     sink.onDelta(safe);
                 }
             }
@@ -93,6 +118,7 @@ public final class DefaultChatService implements ChatUseCase {
         if (!guard.isCut()) {
             String tail = guard.finish();
             if (!guard.isCut() && !tail.isEmpty()) {
+                answer.append(tail);
                 sink.onDelta(tail);
             }
         }
@@ -102,6 +128,12 @@ public final class DefaultChatService implements ChatUseCase {
             threats.report(ThreatSignal.PROMPT_LEAK, "answer withheld");
             sink.onRefusal(REFUSAL);
             return;
+        }
+
+        // A streamed answer is already sent delta by delta, so grounding is observed, not enforced here.
+        GroundingGuard.GroundingResult g = assessGrounding(actor, command, answer.toString(), prepared.evidence());
+        if (isUngrounded(g)) {
+            threats.report(ThreatSignal.UNGROUNDED_ANSWER, "coverage=" + g.coverage());
         }
 
         logResponse(actor, command, prepared.citations().size());
@@ -167,7 +199,9 @@ public final class DefaultChatService implements ChatUseCase {
                 .map(sc -> new Citation(sc.chunk().document().id(), sc.chunk().chunkId(), sc.score()))
                 .toList();
 
-        return Prepared.ready(system, user, nonce, citations);
+        List<String> evidence = effectiveChunks.stream().map(sc -> sc.chunk().text()).toList();
+
+        return Prepared.ready(system, user, nonce, citations, evidence);
     }
 
     private void logOutputGuard(ActorContext actor, String sessionId, boolean blocked, List<String> reasons) {
@@ -188,14 +222,38 @@ public final class DefaultChatService implements ChatUseCase {
         ));
     }
 
-    private record Prepared(boolean refused, String system, String user, String nonce, List<Citation> citations) {
+    private record Prepared(boolean refused, String system, String user, String nonce,
+                            List<Citation> citations, List<String> evidence) {
         static Prepared blocked() {
-            return new Prepared(true, null, null, null, List.of());
+            return new Prepared(true, null, null, null, List.of(), List.of());
         }
 
-        static Prepared ready(String system, String user, String nonce, List<Citation> citations) {
-            return new Prepared(false, system, user, nonce, citations);
+        static Prepared ready(String system, String user, String nonce,
+                              List<Citation> citations, List<String> evidence) {
+            return new Prepared(false, system, user, nonce, citations, evidence);
         }
+    }
+
+    /** Grounding check and audit. Returns null when grounding is off; audits when there is content to assess. */
+    private GroundingGuard.GroundingResult assessGrounding(ActorContext actor, ChatCommand command,
+                                                           String answer, List<String> evidence) {
+        if (grounding.mode() == GroundingPolicy.Mode.OFF) {
+            return null;
+        }
+        GroundingGuard.GroundingResult result = GroundingGuard.assess(answer, evidence);
+        if (result.assessed() > 0) {
+            auditLog.logEvent(actor, "chat.grounding", Map.of(
+                    "sessionId", command.sessionId(),
+                    "coverage", result.coverage(),
+                    "ungrounded", result.ungrounded()
+            ));
+        }
+        return result;
+    }
+
+    private boolean isUngrounded(GroundingGuard.GroundingResult g) {
+        return g != null && grounding.mode() == GroundingPolicy.Mode.ENFORCE
+                && g.assessed() > 0 && !g.grounded(grounding.minCoverage());
     }
 
     private static String formatEvidence(String nonce, VectorStorePort.ScoredChunk sc, Set<String> dlpCategories) {

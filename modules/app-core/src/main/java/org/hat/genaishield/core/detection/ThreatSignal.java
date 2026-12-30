@@ -22,6 +22,8 @@ public enum ThreatSignal {
     BLOCKED_PROMPT(15),
     /** Announces itself as a security tool. */
     SCANNER_AGENT(10),
+    /** The model answer was not supported by the retrieved context. A model-quality issue, not the caller's. */
+    UNGROUNDED_ANSWER(0),
     /** The database returned a row the caller may not read. Our own defect, not the caller's. */
     ISOLATION_MISMATCH(0);
 

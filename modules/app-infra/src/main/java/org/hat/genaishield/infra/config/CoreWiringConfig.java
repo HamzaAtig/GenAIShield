@@ -170,9 +170,19 @@ public class CoreWiringConfig {
                             AiSecurityPolicyPort securityPolicy,
                             PromptTemplatePort promptTemplatePort,
                             AuditLogPort auditLogPort,
-                            ThreatSignalPort threatSignalPort) {
+                            ThreatSignalPort threatSignalPort,
+                            @Value("${genaishield.grounding.mode:FLAG}") String groundingMode,
+                            @Value("${genaishield.grounding.min-coverage:0.3}") double minCoverage) {
+        org.hat.genaishield.core.policy.GroundingPolicy.Mode mode;
+        try {
+            mode = org.hat.genaishield.core.policy.GroundingPolicy.Mode.valueOf(
+                    groundingMode.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            mode = org.hat.genaishield.core.policy.GroundingPolicy.Mode.FLAG;
+        }
         return new org.hat.genaishield.core.usecase.DefaultChatService(
-                router, vectorStorePort, securityPolicy, promptTemplatePort, auditLogPort, threatSignalPort);
+                router, vectorStorePort, securityPolicy, promptTemplatePort, auditLogPort, threatSignalPort,
+                new org.hat.genaishield.core.policy.GroundingPolicy(mode, minCoverage));
     }
 
     @Bean

@@ -2,6 +2,7 @@ package org.hat.genaishield.core.usecase;
 
 import org.hat.genaishield.core.domain.*;
 import org.hat.genaishield.core.policy.DefaultAiSecurityPolicy;
+import org.hat.genaishield.core.policy.GroundingPolicy;
 import org.hat.genaishield.core.ports.in.ChatUseCase;
 import org.hat.genaishield.core.ports.out.*;
 import org.junit.jupiter.api.Test;
@@ -149,6 +150,76 @@ class DefaultChatServiceTest {
                             }
                         });
         return new StreamOut(collected, done.get(), refused.get());
+    }
+
+    @Test
+    void enforce_withholds_an_answer_that_is_not_grounded() {
+        var res = chatWith("The canteen menu lists soup and bread today.",
+                "Quantum reactors achieve fusion through magnetic confinement beautifully.",
+                new GroundingPolicy(GroundingPolicy.Mode.ENFORCE, 0.3));
+        assertTrue(res.answer().contains("grounded information"), res.answer());
+        assertTrue(res.citations().isEmpty());
+    }
+
+    @Test
+    void enforce_keeps_an_answer_that_is_grounded() {
+        var res = chatWith("The canteen menu lists soup and bread today.",
+                "The canteen menu lists soup and bread today.",
+                new GroundingPolicy(GroundingPolicy.Mode.ENFORCE, 0.3));
+        assertEquals("The canteen menu lists soup and bread today.", res.answer());
+        assertFalse(res.citations().isEmpty());
+    }
+
+    @Test
+    void flag_mode_keeps_even_an_ungrounded_answer() {
+        var res = chatWith("The canteen menu lists soup and bread today.",
+                "Quantum reactors achieve fusion through magnetic confinement beautifully.",
+                new GroundingPolicy(GroundingPolicy.Mode.FLAG, 0.3));
+        assertEquals("Quantum reactors achieve fusion through magnetic confinement beautifully.", res.answer());
+        assertFalse(res.citations().isEmpty());
+    }
+
+    private ChatUseCase.ChatResult chatWith(String chunkText, String modelAnswer, GroundingPolicy policy) {
+        var actor = new ActorContext(new Identity("u1", "t1"), Set.of("USER"));
+        VectorStorePort store = new VectorStorePort() {
+            @Override
+            public void upsert(ActorContext a, List<EmbeddedChunk> chunks) {
+            }
+
+            @Override
+            public List<ScoredChunk> search(ActorContext a, VectorQuery query) {
+                return List.of(new ScoredChunk(new EmbeddedChunk(
+                        new DocumentRef("d1"), "c1", chunkText, new float[0], ChunkMetadata.empty()), 0.9));
+            }
+        };
+        AiGenerationPort model = new AiGenerationPort() {
+            @Override
+            public AiProviderId providerId() {
+                return AiProviderId.MISTRAL;
+            }
+
+            @Override
+            public GenerationResult generate(GenerationRequest request) {
+                return new GenerationResult(modelAnswer, Map.of());
+            }
+        };
+        var router = new DefaultChatService.ProviderRouter() {
+            @Override
+            public AiGenerationPort generation(AiProviderId id) {
+                return model;
+            }
+
+            @Override
+            public EmbeddingPort embedding(AiProviderId id) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        PromptTemplatePort templates = (id, vars) -> "chat.system".equals(id)
+                ? "This is the confidential system text of the service.\n" + vars.get("nonce")
+                : String.valueOf(vars.get("context"));
+        return new DefaultChatService(router, store, new DefaultAiSecurityPolicy(), templates,
+                (a, e, d) -> { }, (s, d) -> { }, policy)
+                .chat(actor, new ChatUseCase.ChatCommand("s1", "Summarize", AiProviderId.MISTRAL, null));
     }
 
     private ChatUseCase.ChatResult chat(String chunkText, String modelAnswer) {
