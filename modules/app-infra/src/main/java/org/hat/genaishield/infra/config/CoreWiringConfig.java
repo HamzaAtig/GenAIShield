@@ -193,7 +193,8 @@ public class CoreWiringConfig {
                                                 AntivirusScannerPort antivirusScannerPort,
                                                 AuditLogPort auditLogPort,
                                                 TextAnonymizerPort textAnonymizerPort,
-                                                ThreatSignalPort threatSignalPort) {
+                                                ThreatSignalPort threatSignalPort,
+                                                @Value("${genaishield.ingest.reject-poisoned:false}") boolean rejectPoisoned) {
         return new DefaultIngestService(
                 router,
                 textSplitterPort,
@@ -204,7 +205,8 @@ public class CoreWiringConfig {
                 threatSignalPort,
                 10 * 1024 * 1024,
                 Set.of("text/plain", "text/markdown", "application/json"),
-                new TextSplitterPort.SplitConfig(800, 100)
+                new TextSplitterPort.SplitConfig(800, 100),
+                rejectPoisoned
         );
     }
 

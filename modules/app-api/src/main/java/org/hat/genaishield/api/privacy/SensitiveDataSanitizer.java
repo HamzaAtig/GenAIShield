@@ -1,5 +1,6 @@
 package org.hat.genaishield.api.privacy;
 
+import org.hat.genaishield.core.policy.SensitiveDataRedactor;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Field;
@@ -79,13 +80,14 @@ public class SensitiveDataSanitizer {
     }
 
     /** For stored documents: one way, and careful with ordinary figures. */
+    /**
+     * Document anonymisation delegates to the canonical core engine, so ingest and output
+     * share one set of DLP patterns. The core engine also covers JWT, AWS keys and PEM blocks,
+     * and validates card numbers with Luhn.
+     */
     public String sanitizeDocument(String text) {
         if (text == null || text.isBlank()) return text;
-        String out = API_KEY.matcher(text).replaceAll("[SECRET]");
-        out = EMAIL.matcher(out).replaceAll("[EMAIL]");
-        out = IBAN.matcher(out).replaceAll("[IBAN]");
-        out = CARD.matcher(out).replaceAll("[CARD_PAN]");
-        return PHONE_STRICT.matcher(out).replaceAll("[PHONE]");
+        return SensitiveDataRedactor.redactText(text);
     }
 
     private String sanitizeValue(String value, SensitiveType type, SensitiveAction action, AnonymizationContext context) {

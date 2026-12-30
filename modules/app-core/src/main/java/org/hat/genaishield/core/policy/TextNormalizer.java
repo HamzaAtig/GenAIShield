@@ -28,6 +28,11 @@ public final class TextNormalizer {
         return text == null ? "" : INVISIBLE.matcher(text).replaceAll("");
     }
 
+    /** True when the text carries invisible formatting characters often used to hide instructions. */
+    public static boolean hasInvisible(String text) {
+        return text != null && INVISIBLE.matcher(text).find();
+    }
+
     public static String normalize(String text) {
         String t = Normalizer.normalize(removeInvisible(text), Normalizer.Form.NFKD);
         t = COMBINING_MARKS.matcher(t).replaceAll("").toLowerCase(Locale.ROOT).replace('’', '\'');

@@ -42,7 +42,8 @@ public final class EncodedPayloadRule implements SecurityRule {
         return Optional.empty();
     }
 
-    private static boolean hidesInstruction(String text) {
+    /** True when a base64 or hex run in the text decodes to an injection or exfiltration payload. */
+    public static boolean hidesInstruction(String text) {
         if (text == null || text.isEmpty()) return false;
         String cleaned = TextNormalizer.removeInvisible(text);
         return scan(BASE64.matcher(cleaned), EncodedPayloadRule::decodeBase64)

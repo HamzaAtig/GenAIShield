@@ -7,7 +7,7 @@ import org.hat.genaishield.core.domain.DocumentRef;
 import org.hat.genaishield.core.domain.ForgedInputException;
 import org.hat.genaishield.core.domain.SafeIdentifier;
 import org.hat.genaishield.core.detection.ThreatSignal;
-import org.hat.genaishield.core.policy.PromptInjectionRule;
+import org.hat.genaishield.core.policy.DocumentPoisonInspector;
 import org.hat.genaishield.core.policy.TextNormalizer;
 import org.hat.genaishield.core.ports.in.IngestDocumentUseCase;
 import org.hat.genaishield.core.ports.out.*;
@@ -34,6 +34,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
     private final long maxBytes;
     private final Set<String> allowedContentTypes;
     private final TextSplitterPort.SplitConfig splitConfig;
+    private final boolean rejectPoisonedDocuments;
 
     public DefaultIngestService(EmbeddingRouter router,
                                 TextSplitterPort splitter,
@@ -45,6 +46,21 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
                                 long maxBytes,
                                 Set<String> allowedContentTypes,
                                 TextSplitterPort.SplitConfig splitConfig) {
+        this(router, splitter, vectorStore, antivirus, auditLog, anonymizer, threats,
+                maxBytes, allowedContentTypes, splitConfig, false);
+    }
+
+    public DefaultIngestService(EmbeddingRouter router,
+                                TextSplitterPort splitter,
+                                VectorStorePort vectorStore,
+                                AntivirusScannerPort antivirus,
+                                AuditLogPort auditLog,
+                                TextAnonymizerPort anonymizer,
+                                ThreatSignalPort threats,
+                                long maxBytes,
+                                Set<String> allowedContentTypes,
+                                TextSplitterPort.SplitConfig splitConfig,
+                                boolean rejectPoisonedDocuments) {
         this.router = Objects.requireNonNull(router, "router");
         this.splitter = Objects.requireNonNull(splitter, "splitter");
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore");
@@ -57,6 +73,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
                 ? Set.of("text/plain", "text/markdown", "application/json")
                 : allowedContentTypes);
         this.splitConfig = Objects.requireNonNullElse(splitConfig, new TextSplitterPort.SplitConfig(800, 100));
+        this.rejectPoisonedDocuments = rejectPoisonedDocuments;
     }
 
     @Override
@@ -107,6 +124,22 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
             throw new IllegalArgumentException("Empty document content");
         }
 
+        // Ingest-time poison scan on the raw text: hidden characters and encoded payloads are still visible here,
+        // before anonymisation strips them. The chat path re-checks chunks at query time; this catches the document
+        // as it arrives, so a poisoned file need not wait to be read to be noticed.
+        Set<String> poison = DocumentPoisonInspector.inspect(text);
+        if (!poison.isEmpty() && rejectPoisonedDocuments) {
+            String categories = String.join(",", poison);
+            threats.report(ThreatSignal.POISONED_DOCUMENT, "categories=" + categories);
+            auditLog.logEvent(actor, "ingest.rejected", Map.of(
+                    "filename", command.filename(),
+                    "contentType", command.contentType(),
+                    "reason", "poisoned",
+                    "categories", categories
+            ));
+            throw new IllegalArgumentException("Document rejected: poisoning detected (" + categories + ")");
+        }
+
         // Before chunking: both the embedding provider and the chat provider only see this version.
         text = anonymizer.anonymize(TextNormalizer.removeInvisible(text));
         if (text.isBlank()) {
@@ -145,8 +178,9 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
 
         vectorStore.upsert(actor, embedded);
         // Kept, since a text about security can look the same. The uploader is the one to watch, not the readers.
-        if (PromptInjectionRule.hasMarkers(text)) {
-            threats.report(ThreatSignal.POISONED_DOCUMENT, "document=" + doc.id());
+        if (!poison.isEmpty()) {
+            threats.report(ThreatSignal.POISONED_DOCUMENT,
+                    "document=" + doc.id() + " categories=" + String.join(",", poison));
         }
 
         auditLog.logEvent(actor, "ingest.completed", Map.of(

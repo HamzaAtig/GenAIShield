@@ -50,13 +50,21 @@ public final class UrlExfiltrationRule implements SecurityRule {
             return Optional.of(RuleResult.block("Prompt asks the model to send data to an external URL"));
         }
         for (String chunk : input.retrievedChunks()) {
-            String c = TextNormalizer.removeInvisible(chunk);
-            if (MD_IMAGE.matcher(c).find() || DATA_QUERY.matcher(c).find() || TEMPLATED_URL.matcher(c).find()) {
+            if (hasExfilChannel(chunk)) {
                 return Optional.of(RuleResult.allowWithSanitization(
                         "Retrieved context carries a URL exfiltration channel",
                         AiSecurityPolicyPort.Sanitization.defaultHardening()));
             }
         }
         return Optional.empty();
+    }
+
+    /** True when the text embeds a URL exfiltration channel: markdown image, data-query param, or templated URL. */
+    public static boolean hasExfilChannel(String text) {
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        String c = TextNormalizer.removeInvisible(text);
+        return MD_IMAGE.matcher(c).find() || DATA_QUERY.matcher(c).find() || TEMPLATED_URL.matcher(c).find();
     }
 }
