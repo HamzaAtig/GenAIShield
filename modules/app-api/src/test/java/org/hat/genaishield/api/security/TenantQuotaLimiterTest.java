@@ -84,6 +84,15 @@ class TenantQuotaLimiterTest {
         assertEquals(OK, limiter.check("t1", 1));
     }
 
+    @Test
+    void a_zero_quota_refuses_every_request_of_that_tenant_only() {
+        var registry = new InMemoryTenantQuotaRegistry(5, 1_000_000);
+        var limiter = new TenantQuotaLimiter(registry, Clock.systemUTC());
+        registry.update("cut", new TenantQuotaRegistry.Patch(0, null));
+        assertEquals(RATE_EXCEEDED, limiter.check("cut", 1));
+        assertEquals(OK, limiter.check("other", 1));
+    }
+
     static final class MutableClock extends Clock {
         private long millis;
 

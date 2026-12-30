@@ -19,7 +19,8 @@ import java.util.Optional;
  *
  * <ul>
  *   <li>GET  /actuator/tenantquota          lists the defaults and the caller tenant's override.</li>
- *   <li>POST /actuator/tenantquota/{tenant} sets the request rate or token budget, only for the caller's tenant.</li>
+ *   <li>POST /actuator/tenantquota/{tenant} sets the request rate or token budget, only for the caller's tenant.
+ *       Zero cuts the tenant off. A negative value is refused with 400.</li>
  * </ul>
  */
 @Component
@@ -52,9 +53,12 @@ public class TenantQuotaEndpoint {
         if (caller.isEmpty() || !caller.get().equals(tenantId)) {
             return ActuatorTenant.denied("an OPS may only change its own tenant");
         }
-        TenantQuotaRegistry.TenantQuota effective = registry.update(
-                tenantId,
-                new TenantQuotaRegistry.Patch(requestsPerMinute, tokensPerMinute));
+        TenantQuotaRegistry.TenantQuota effective;
+        try {
+            effective = registry.update(tenantId, new TenantQuotaRegistry.Patch(requestsPerMinute, tokensPerMinute));
+        } catch (IllegalArgumentException e) {
+            return ActuatorTenant.rejected(e.getMessage());
+        }
         return new WebEndpointResponse<>(Map.of("tenantId", tenantId, "quota", effective));
     }
 }

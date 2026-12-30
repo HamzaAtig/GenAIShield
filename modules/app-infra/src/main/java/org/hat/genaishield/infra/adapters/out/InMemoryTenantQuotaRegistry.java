@@ -8,7 +8,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** In-memory tenant quota store. Defaults from configuration, overrides set through the admin endpoint. */
+/**
+ * In-memory tenant quota store. Defaults from configuration, overrides set through the admin endpoint.
+ *
+ * <p>An override of zero is applied as written: it cuts the tenant off. A negative value is refused.
+ * Nothing is silently replaced by a default.
+ */
 @Component
 public class InMemoryTenantQuotaRegistry implements TenantQuotaRegistry {
 
@@ -18,7 +23,13 @@ public class InMemoryTenantQuotaRegistry implements TenantQuotaRegistry {
     public InMemoryTenantQuotaRegistry(
             @Value("${genaishield.quota.requests-per-minute:120}") int requestsPerMinute,
             @Value("${genaishield.quota.tokens-per-minute:100000}") long tokensPerMinute) {
-        this.defaults = sane(new TenantQuota(requestsPerMinute, tokensPerMinute));
+        // A default of zero would cut every tenant off: refuse to start rather than guess a value.
+        if (requestsPerMinute <= 0 || tokensPerMinute <= 0) {
+            throw new IllegalStateException(
+                    "genaishield.quota.requests-per-minute and tokens-per-minute must be positive, got "
+                            + requestsPerMinute + " and " + tokensPerMinute);
+        }
+        this.defaults = new TenantQuota(requestsPerMinute, tokensPerMinute);
     }
 
     @Override
@@ -39,19 +50,15 @@ public class InMemoryTenantQuotaRegistry implements TenantQuotaRegistry {
             TenantQuota base = current != null ? current : defaults;
             int requests = patch.requestsPerMinute() != null ? patch.requestsPerMinute() : base.requestsPerMinute();
             long tokens = patch.tokensPerMinute() != null ? patch.tokensPerMinute() : base.tokensPerMinute();
-            return sane(new TenantQuota(requests, tokens));
+            if (requests < 0 || tokens < 0) {
+                throw new IllegalArgumentException("A quota cannot be negative. Zero cuts the tenant off.");
+            }
+            return new TenantQuota(requests, tokens);
         });
     }
 
     @Override
     public Map<String, TenantQuota> overrides() {
         return Map.copyOf(overrides);
-    }
-
-    /** Keep quotas positive, so a misconfigured zero can never lock a tenant out entirely. */
-    private static TenantQuota sane(TenantQuota q) {
-        int requests = q.requestsPerMinute() > 0 ? q.requestsPerMinute() : 120;
-        long tokens = q.tokensPerMinute() > 0 ? q.tokensPerMinute() : 100_000;
-        return new TenantQuota(requests, tokens);
     }
 }

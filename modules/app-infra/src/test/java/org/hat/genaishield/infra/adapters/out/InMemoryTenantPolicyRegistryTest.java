@@ -34,14 +34,17 @@ class InMemoryTenantPolicyRegistryTest {
 
     @Test
     void a_misconfigured_threshold_can_never_disable_blocking() {
-        // warn above block gets clamped down to block; non-positive falls back to a safe default.
+        // warn above block gets clamped down to block.
         TenantPolicy clamped = registry.update("tenant-a", new Patch(9.0, 3.0, false));
         assertEquals(3.0, clamped.moderationWarn());
         assertEquals(3.0, clamped.moderationBlock());
+    }
 
-        TenantPolicy fallback = registry.update("tenant-b", new Patch(-1.0, 0.0, false));
-        assertEquals(2.0, fallback.moderationWarn());
-        assertEquals(4.0, fallback.moderationBlock());
+    @Test
+    void a_non_positive_threshold_is_refused_not_replaced() {
+        assertThrows(IllegalArgumentException.class, () -> registry.update("tenant-b", new Patch(-1.0, 0.0, false)));
+        assertEquals(registry.defaults(), registry.effective("tenant-b"));
+        assertThrows(IllegalStateException.class, () -> new InMemoryTenantPolicyRegistry(0.0, 4.0, false));
     }
 
     @Test

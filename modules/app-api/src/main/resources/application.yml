@@ -64,6 +64,10 @@ security:
     secret: ${SENTINEL_SECRET:}
 
 genaishield:
+  tenants:
+    # Comma-separated tenants this deployment serves. Empty accepts every tenant the issuer signs,
+    # which is fine on a development machine only. A token for any other tenant is refused.
+    allowed: ${GENAISHIELD_ALLOWED_TENANTS:}
   embedding:
     primary: ${GENAISHIELD_PRIMARY_EMBEDDING:MISTRAL}
   # Hardened-but-prudent default profile. The deterministic controls are on; the heuristic ones

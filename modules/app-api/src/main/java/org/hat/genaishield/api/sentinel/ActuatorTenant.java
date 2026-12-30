@@ -14,6 +14,7 @@ import java.util.Optional;
 final class ActuatorTenant {
 
     static final int FORBIDDEN = 403;
+    static final int BAD_REQUEST = 400;
 
     private ActuatorTenant() {
     }
@@ -25,5 +26,10 @@ final class ActuatorTenant {
 
     static WebEndpointResponse<Map<String, Object>> denied(String reason) {
         return new WebEndpointResponse<>(Map.of("error", reason), FORBIDDEN);
+    }
+
+    /** A value the registry refuses is reported to the operator, never replaced by a default. */
+    static WebEndpointResponse<Map<String, Object>> rejected(String reason) {
+        return new WebEndpointResponse<>(Map.of("error", reason), BAD_REQUEST);
     }
 }

@@ -33,10 +33,22 @@ class InMemoryTenantQuotaRegistryTest {
     }
 
     @Test
-    void a_zero_quota_falls_back_so_a_tenant_is_never_locked_out() {
-        TenantQuota fallback = registry.update("tenant-a", new Patch(0, 0L));
-        assertEquals(120, fallback.requestsPerMinute());
-        assertEquals(100_000, fallback.tokensPerMinute());
+    void a_zero_quota_is_applied_as_written_and_cuts_the_tenant_off() {
+        TenantQuota cut = registry.update("tenant-a", new Patch(0, 0L));
+        assertEquals(new TenantQuota(0, 0), cut);
+        assertEquals(new TenantQuota(0, 0), registry.effective("tenant-a"));
+    }
+
+    @Test
+    void a_negative_quota_is_refused_not_replaced() {
+        assertThrows(IllegalArgumentException.class, () -> registry.update("tenant-a", new Patch(-1, null)));
+        assertEquals(registry.defaults(), registry.effective("tenant-a"));
+    }
+
+    @Test
+    void a_non_positive_default_stops_the_start() {
+        assertThrows(IllegalStateException.class, () -> new InMemoryTenantQuotaRegistry(0, 100_000));
+        assertThrows(IllegalStateException.class, () -> new InMemoryTenantQuotaRegistry(120, -5));
     }
 
     @Test

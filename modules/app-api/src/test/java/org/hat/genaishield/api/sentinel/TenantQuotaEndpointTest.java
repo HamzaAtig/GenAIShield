@@ -54,4 +54,16 @@ class TenantQuotaEndpointTest {
         WebEndpointResponse<Map<String, Object>> result = endpoint.update("tenant-a", null, 9_000L);
         assertEquals(new TenantQuota(10, 9_000), result.getBody().get("quota"));
     }
+
+    @Test
+    void zero_cuts_the_tenant_off_and_a_negative_value_is_a_bad_request() {
+        JwtContext.as("tenant-a", "OPS");
+        WebEndpointResponse<Map<String, Object>> cut = endpoint.update("tenant-a", 0, null);
+        assertEquals(200, cut.getStatus());
+        assertEquals(0, registry.effective("tenant-a").requestsPerMinute());
+
+        WebEndpointResponse<Map<String, Object>> bad = endpoint.update("tenant-a", -3, null);
+        assertEquals(ActuatorTenant.BAD_REQUEST, bad.getStatus());
+        assertEquals(0, registry.effective("tenant-a").requestsPerMinute());
+    }
 }

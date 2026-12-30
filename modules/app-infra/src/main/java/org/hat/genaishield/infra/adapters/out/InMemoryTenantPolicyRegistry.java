@@ -22,8 +22,13 @@ public class InMemoryTenantPolicyRegistry implements TenantPolicyRegistry {
     public InMemoryTenantPolicyRegistry(
             @Value("${genaishield.policy.moderation-warn:2.0}") double moderationWarn,
             @Value("${genaishield.policy.moderation-block:4.0}") double moderationBlock,
-            @Value("${genaishield.ingest.reject-poisoned:false}") boolean rejectPoisoned) {
-        this.defaults = sane(new TenantPolicy(moderationWarn, moderationBlock, rejectPoisoned));
+            @Value("${genaishield.ingest.reject-poisoned:true}") boolean rejectPoisoned) {
+        if (moderationWarn <= 0 || moderationBlock <= 0) {
+            throw new IllegalStateException(
+                    "genaishield.policy.moderation-warn and moderation-block must be positive, got "
+                            + moderationWarn + " and " + moderationBlock);
+        }
+        this.defaults = clamp(new TenantPolicy(moderationWarn, moderationBlock, rejectPoisoned));
     }
 
     @Override
@@ -46,7 +51,10 @@ public class InMemoryTenantPolicyRegistry implements TenantPolicyRegistry {
             double block = patch.moderationBlock() != null ? patch.moderationBlock() : base.moderationBlock();
             boolean reject = patch.rejectPoisonedDocuments() != null
                     ? patch.rejectPoisonedDocuments() : base.rejectPoisonedDocuments();
-            return sane(new TenantPolicy(warn, block, reject));
+            if (warn <= 0 || block <= 0) {
+                throw new IllegalArgumentException("A moderation threshold must be positive.");
+            }
+            return clamp(new TenantPolicy(warn, block, reject));
         });
     }
 
@@ -55,13 +63,9 @@ public class InMemoryTenantPolicyRegistry implements TenantPolicyRegistry {
         return Map.copyOf(overrides);
     }
 
-    /** Keep thresholds positive and keep warn at or below block, so a misconfigured value can never disable blocking. */
-    private static TenantPolicy sane(TenantPolicy p) {
-        double warn = p.moderationWarn() > 0 ? p.moderationWarn() : 2.0;
-        double block = p.moderationBlock() > 0 ? p.moderationBlock() : 4.0;
-        if (warn > block) {
-            warn = block;
-        }
-        return new TenantPolicy(warn, block, p.rejectPoisonedDocuments());
+    /** Keep warn at or below block, so a misconfigured pair can never disable blocking. */
+    private static TenantPolicy clamp(TenantPolicy p) {
+        double warn = Math.min(p.moderationWarn(), p.moderationBlock());
+        return new TenantPolicy(warn, p.moderationBlock(), p.rejectPoisonedDocuments());
     }
 }

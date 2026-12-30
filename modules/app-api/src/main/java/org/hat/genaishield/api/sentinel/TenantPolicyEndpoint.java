@@ -54,9 +54,13 @@ public class TenantPolicyEndpoint {
         if (caller.isEmpty() || !caller.get().equals(tenantId)) {
             return ActuatorTenant.denied("an OPS may only change its own tenant");
         }
-        TenantPolicyRegistry.TenantPolicy effective = registry.update(
-                tenantId,
-                new TenantPolicyRegistry.Patch(moderationWarn, moderationBlock, rejectPoisoned));
+        TenantPolicyRegistry.TenantPolicy effective;
+        try {
+            effective = registry.update(tenantId,
+                    new TenantPolicyRegistry.Patch(moderationWarn, moderationBlock, rejectPoisoned));
+        } catch (IllegalArgumentException e) {
+            return ActuatorTenant.rejected(e.getMessage());
+        }
         return new WebEndpointResponse<>(Map.of("tenantId", tenantId, "policy", effective));
     }
 }

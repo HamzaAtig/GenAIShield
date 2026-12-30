@@ -68,8 +68,13 @@ public class CoreWiringConfig {
             LOG.info("Antivirus: ClamAV (clamd) at {}:{}", host, port);
             return new ClamAvScannerAdapter(host, port, timeoutMs, maxBytes);
         }
-        LOG.info("Antivirus: no-op scanner (set genaishield.antivirus.provider=clamav to enable ClamAV)");
-        return new NoopAntivirusScannerAdapter();
+        if ("noop".equalsIgnoreCase(provider)) {
+            LOG.warn("Antivirus: no-op scanner, uploads are not scanned (set genaishield.antivirus.provider=clamav)");
+            return new NoopAntivirusScannerAdapter();
+        }
+        // A typo must not turn the scan off in silence.
+        throw new IllegalStateException(
+                "Unknown genaishield.antivirus.provider '" + provider + "'. Use noop or clamav.");
     }
 
     @Bean
@@ -106,7 +111,13 @@ public class CoreWiringConfig {
         }
 
         String configuredPrimary = env.getProperty("genaishield.embedding.primary", "MISTRAL");
-        AiProviderId primaryEmbedding = parseProvider(configuredPrimary, AiProviderId.MISTRAL);
+        AiProviderId primaryEmbedding;
+        try {
+            primaryEmbedding = AiProviderId.from(configuredPrimary);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException(
+                    "Unknown genaishield.embedding.primary '" + configuredPrimary + "'.", e);
+        }
         String mistralApiKey = env.getProperty("spring.ai.mistralai.api-key", "");
         boolean mistralApiKeySet = mistralApiKey != null && !mistralApiKey.isBlank();
         LOG.info("Provider wiring - generation providers: {}, embedding providers: {}, primary embedding: {}, mistralApiKeySet: {}",
@@ -157,14 +168,6 @@ public class CoreWiringConfig {
         };
     }
 
-    private static AiProviderId parseProvider(String raw, AiProviderId fallback) {
-        try {
-            return AiProviderId.from(raw);
-        } catch (Exception e) {
-            return fallback;
-        }
-    }
-
     @Bean
     ChatUseCase chatUseCase(DefaultChatService.ProviderRouter router,
                             VectorStorePort vectorStorePort,
@@ -175,12 +178,18 @@ public class CoreWiringConfig {
                             org.hat.genaishield.core.ports.out.CanaryRegistry canaryRegistry,
                             @Value("${genaishield.grounding.mode:FLAG}") String groundingMode,
                             @Value("${genaishield.grounding.min-coverage:0.3}") double minCoverage) {
+        // An unreadable mode or floor stops the start: falling back would hide that enforce is off.
         org.hat.genaishield.core.policy.GroundingPolicy.Mode mode;
         try {
             mode = org.hat.genaishield.core.policy.GroundingPolicy.Mode.valueOf(
                     groundingMode.trim().toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            mode = org.hat.genaishield.core.policy.GroundingPolicy.Mode.FLAG;
+            throw new IllegalStateException(
+                    "Unknown genaishield.grounding.mode '" + groundingMode + "'. Use OFF, FLAG or ENFORCE.");
+        }
+        if (minCoverage < 0 || minCoverage > 1) {
+            throw new IllegalStateException(
+                    "genaishield.grounding.min-coverage must be between 0 and 1, got " + minCoverage);
         }
         return new org.hat.genaishield.core.usecase.DefaultChatService(
                 router, vectorStorePort, securityPolicy, promptTemplatePort, auditLogPort, threatSignalPort,
@@ -207,8 +216,8 @@ public class CoreWiringConfig {
                                                 TextAnonymizerPort textAnonymizerPort,
                                                 ThreatSignalPort threatSignalPort,
                                                 org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicyRegistry,
-                                                @Value("${genaishield.ingest.reject-poisoned:false}") boolean rejectPoisoned,
-                                                @Value("${genaishield.ingest.auto-classify:false}") boolean autoClassify) {
+                                                @Value("${genaishield.ingest.reject-poisoned:true}") boolean rejectPoisoned,
+                                                @Value("${genaishield.ingest.auto-classify:true}") boolean autoClassify) {
         return new DefaultIngestService(
                 router,
                 textSplitterPort,
