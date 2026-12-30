@@ -182,7 +182,7 @@ Run core tests only:
 Run end-to-end tests (Docker required):
 
 ```bash
-./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT,KeycloakIT -Dsurefire.failIfNoSpecifiedTests=false test
+./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT,KeycloakIT,OllamaWiringIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 Notes:

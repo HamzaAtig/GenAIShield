@@ -1,5 +1,8 @@
 package org.hat.genaishield.tests;
 
+import com.github.dockerjava.api.model.ExposedPort;
+import com.github.dockerjava.api.model.PortBinding;
+import com.github.dockerjava.api.model.Ports;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -49,6 +52,10 @@ class KeycloakIT {
             .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
             .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "test-admin")
             .withExposedPorts(8080)
+            // Like docker-compose. On all interfaces, Docker Desktop can show a public source address,
+            // and Keycloak then refuses plain http.
+            .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPortBindings(
+                    new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(8080))))
             .waitingFor(Wait.forHttp("/realms/genaishield").forPort(8080).withStartupTimeout(Duration.ofMinutes(3)));
 
     @DynamicPropertySource

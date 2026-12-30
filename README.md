@@ -93,7 +93,7 @@ Important:
 ### 6) E2E Tests (Testcontainers)
 
 ```bash
-./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT,KeycloakIT -Dsurefire.failIfNoSpecifiedTests=false test
+./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT,KeycloakIT,OllamaWiringIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 Coverage includes:

@@ -168,24 +168,10 @@ public class CoreWiringConfig {
         return new org.hat.genaishield.infra.adapters.out.ClasspathPromptTemplateAdapter("prompts");
     }
 
+    /** Same choice of provider as the chat, so both read and write the same vectors. */
     @Bean
-    DefaultIngestService.EmbeddingRouter ingestEmbeddingRouter(List<EmbeddingPort> embeds,
-                                                               Environment env) {
-        Map<?, EmbeddingPort> embMap = embeds.stream()
-                .collect(Collectors.toMap(EmbeddingPort::providerId, Function.identity()));
-        AiProviderId primaryEmbedding = parseProvider(
-                env.getProperty("genaishield.embedding.primary", "MISTRAL"),
-                AiProviderId.MISTRAL
-        );
-        return providerId -> {
-            EmbeddingPort p = embMap.get(providerId);
-            if (p != null) return p;
-            EmbeddingPort primary = embMap.get(primaryEmbedding);
-            if (primary != null) return primary;
-            if (embMap.size() == 1) return embMap.values().iterator().next();
-            if (embMap.isEmpty()) throw new IllegalArgumentException("No embedding provider registered. Check provider flags and API keys.");
-            throw new IllegalArgumentException("No embedding provider for " + providerId + ". Available: " + embMap.keySet());
-        };
+    DefaultIngestService.EmbeddingRouter ingestEmbeddingRouter(DefaultChatService.ProviderRouter router) {
+        return router::embedding;
     }
 
     @Bean
