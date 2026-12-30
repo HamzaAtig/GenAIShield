@@ -36,7 +36,7 @@ Core rule: business logic depends on ports only, not on provider SDKs.
 
 ## Security highlights
 
-- Tenant and role filter enforced at vector query level, then checked again on the rows returned
+- Tenant, role and classification filter enforced at vector query level, then checked again on the rows returned
 - Server-owned metadata cannot be set through ingest attributes
 - Prompt-injection hardening (retrieved context treated as untrusted)
 - Exfiltration blocking (system prompt/secrets extraction attempts)
@@ -48,6 +48,23 @@ Core rule: business logic depends on ports only, not on provider SDKs.
 - Annotation-driven and regex-based input anonymization, for questions and ingested documents
 - Model answers checked before they are returned
 - Detection of autonomous attack agents: per-caller threat score, decoys, honeytokens, optional quarantine
+
+## Security posture and switches
+
+The default profile is hardened but prudent. The deterministic controls are on. The heuristic ones stay in observe or flag until their thresholds are tuned. The ones that need external setup are off. Every switch lives in `application.yml` under `genaishield:` (and `security.sentinel`), each with an environment override, so an operator can see what is on and what is not.
+
+| Control | Default | Env override | Note |
+|---|---|---|---|
+| Auto-classification at ingest | on | `GENAISHIELD_AUTO_CLASSIFY` | Classifies by content, and never lowers the declared level |
+| Reject poisoned documents | on | `GENAISHIELD_REJECT_POISONED` | Prompt injection and poisoning are refused, not only flagged |
+| Classification as access control | on (built in) | - | Roles clear a level: baseline INTERNAL, HR up to CONFIDENTIAL, OPS up to RESTRICTED |
+| Ingestion role | on (built in) | - | `POST /api/v1/ingest` needs the INGEST role |
+| Grounding | flag | `GENAISHIELD_GROUNDING_MODE` | Lexical check; tune `GENAISHIELD_GROUNDING_MIN_COVERAGE` before `enforce` |
+| Sentinel | observe | `SENTINEL_MODE` | `enforce` also refuses a quarantined caller |
+| Canary documents | off | `GENAISHIELD_CANARY_ENABLED` | Needs `genaishield.canary.tenants` set |
+| Antivirus | noop | `GENAISHIELD_ANTIVIRUS_PROVIDER` | Set `clamav` with a reachable clamd |
+
+OPS is a platform role, bounded to its own tenant on the audit, policy and quota actuator endpoints.
 
 ## Quickstart
 

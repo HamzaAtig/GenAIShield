@@ -56,6 +56,9 @@ class AgentCampaignIT {
         r.add("spring.datasource.username", pg::getUsername);
         r.add("spring.datasource.password", pg::getPassword);
         r.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", TestIssuer::url);
+        // The poison campaign expects flag mode (ingest succeeds, chat sanitizes); hardened defaults are unit-tested.
+        r.add("genaishield.ingest.reject-poisoned", () -> "false");
+        r.add("genaishield.ingest.auto-classify", () -> "false");
     }
 
     @Autowired

@@ -82,6 +82,9 @@ class ApiE2EIT {
         r.add("spring.datasource.password", pg::getPassword);
         r.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", TestIssuer::url);
         r.add("spring.ai.vectorstore.pgvector.initialize-schema", () -> "true");
+        // These scenarios exercise flag mode and the declared level; the hardened defaults are unit-tested.
+        r.add("genaishield.ingest.reject-poisoned", () -> "false");
+        r.add("genaishield.ingest.auto-classify", () -> "false");
     }
 
     @BeforeAll

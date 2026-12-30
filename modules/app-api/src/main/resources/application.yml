@@ -64,3 +64,24 @@ security:
 genaishield:
   embedding:
     primary: ${GENAISHIELD_PRIMARY_EMBEDDING:MISTRAL}
+  # Hardened-but-prudent default profile. The deterministic controls are on; the heuristic ones
+  # (grounding, sentinel) stay observe/flag until their thresholds are tuned, and clamav/canary
+  # need external setup. Every switch is here so an operator can see what is on and what is not.
+  ingest:
+    # Derive the classification from the content, not the caller's word, and raise it when the
+    # content is more sensitive than declared. On by default.
+    auto-classify: ${GENAISHIELD_AUTO_CLASSIFY:true}
+    # Reject a document that carries prompt injection or other poisoning, rather than only flag it.
+    # On by default.
+    reject-poisoned: ${GENAISHIELD_REJECT_POISONED:true}
+  grounding:
+    # flag (log an ungrounded answer) or enforce (withhold it). Left on flag: the check is lexical
+    # and min-coverage needs tuning before enforce, or short legitimate answers get refused.
+    mode: ${GENAISHIELD_GROUNDING_MODE:FLAG}
+    min-coverage: ${GENAISHIELD_GROUNDING_MIN_COVERAGE:0.3}
+  canary:
+    # Seed decoy documents per tenant and trip on their retrieval. Off: it needs canary.tenants set.
+    enabled: ${GENAISHIELD_CANARY_ENABLED:false}
+  antivirus:
+    # noop (no scan) or clamav. Off: switch to clamav with a reachable clamd.
+    provider: ${GENAISHIELD_ANTIVIRUS_PROVIDER:noop}
