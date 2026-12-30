@@ -72,7 +72,7 @@ class OllamaWiringIT {
     @Test
     void ingest_then_chat_with_the_real_configuration() {
         HttpHeaders h = new HttpHeaders();
-        h.setBearerAuth(TestIssuer.token("tenant-a", "alice", "USER"));
+        h.setBearerAuth(TestIssuer.token("tenant-a", "alice", "USER", "INGEST"));
 
         LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         form.add("provider", "OLLAMA");

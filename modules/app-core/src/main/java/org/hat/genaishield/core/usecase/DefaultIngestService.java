@@ -130,6 +130,14 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
             }
         }
         command.allowedRoles().forEach(role -> SafeIdentifier.require(role, "allowedRoles"));
+        // Ingestion is a privileged act: a caller may only target roles it holds itself, so it
+        // cannot plant a document aimed at readers it is not (F2). SafeIdentifier already refuses
+        // "*", so the whole tenant cannot be targeted this way either.
+        for (String role : command.allowedRoles()) {
+            if (!actor.hasRole(role)) {
+                throw new IllegalArgumentException("Cannot target a role you do not hold: " + role);
+            }
+        }
         // A sensitive document must name its readers: no silent opening to the whole tenant.
         if (command.allowedRoles().isEmpty()
                 && (command.classification() == Classification.CONFIDENTIAL

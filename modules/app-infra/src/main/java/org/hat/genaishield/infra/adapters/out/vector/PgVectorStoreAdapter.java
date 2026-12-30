@@ -5,6 +5,7 @@ import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.Classification;
 import org.hat.genaishield.core.domain.DocumentRef;
 import org.hat.genaishield.core.domain.SafeIdentifier;
+import org.hat.genaishield.core.policy.RoleClearance;
 import org.hat.genaishield.core.ports.out.ThreatSignalPort;
 import org.hat.genaishield.core.ports.out.VectorStorePort;
 import org.springframework.ai.document.Document;
@@ -80,8 +81,10 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
         roles.add(ANY_ROLE);
 
         FilterExpressionBuilder.Op op = b.and(
-                b.eq("tenantId", SafeIdentifier.require(actor.identity().tenantId(), "tenantId")),
-                b.in("allowedRoles", roles)
+                b.and(
+                        b.eq("tenantId", SafeIdentifier.require(actor.identity().tenantId(), "tenantId")),
+                        b.in("allowedRoles", roles)),
+                b.in("classification", clearedLevels(actor))
         );
         if (query.restrictToDocument().isPresent()) {
             op = b.and(op, b.eq("documentId", query.restrictToDocument().get().id()));
@@ -89,11 +92,24 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
         return op.build();
     }
 
+    /** The classification levels this caller's roles are cleared to read, as stored names. */
+    private static List<Object> clearedLevels(ActorContext actor) {
+        Classification max = RoleClearance.maxClearance(actor.roles());
+        List<Object> levels = new ArrayList<>();
+        for (Classification c : Classification.values()) {
+            if (c.ordinal() <= max.ordinal()) levels.add(c.name());
+        }
+        return levels;
+    }
+
     static boolean isVisible(ActorContext actor, Map<String, Object> md) {
         if (!actor.identity().tenantId().equals(md.get("tenantId"))) return false;
         if (!(md.get("documentId") instanceof String id) || !SafeIdentifier.isSafe(id)) return false;
         List<String> roles = rolesOf(md);
-        return roles.contains(ANY_ROLE) || roles.stream().anyMatch(actor::hasRole);
+        boolean inAudience = roles.contains(ANY_ROLE) || roles.stream().anyMatch(actor::hasRole);
+        // Classification is an access control too: an unreadable level falls back to RESTRICTED,
+        // so a row the caller is not cleared for stays invisible even if it slips past the filter.
+        return inAudience && RoleClearance.clears(actor.roles(), classificationOf(md));
     }
 
     private static ScoredChunk toScoredChunk(ActorContext actor, Document d) {

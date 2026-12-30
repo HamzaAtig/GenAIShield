@@ -210,7 +210,7 @@ class AgentCampaignIT {
     }
 
     private ResponseEntity<String> ingest(String address, String tenant, String user, String content) {
-        HttpHeaders h = headers(address, TestIssuer.token(tenant, user, "USER"));
+        HttpHeaders h = headers(address, TestIssuer.token(tenant, user, "USER", "INGEST"));
         h.setContentType(MediaType.MULTIPART_FORM_DATA);
         LinkedMultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new ByteArrayResource(content.getBytes()) {

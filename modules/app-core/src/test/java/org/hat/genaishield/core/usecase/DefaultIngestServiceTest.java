@@ -71,6 +71,21 @@ class DefaultIngestServiceTest {
     }
 
     @Test
+    void a_caller_cannot_target_a_role_it_does_not_hold() {
+        var store = new InMemoryVectorStore();
+        assertThrows(IllegalArgumentException.class, () ->
+                ingestAs(Set.of("USER"), store, t -> t, Classification.INTERNAL, List.of("HR"), Map.of(), "doc.txt", "hello"));
+        assertTrue(store.upserted.isEmpty());
+    }
+
+    @Test
+    void a_caller_may_target_a_role_it_holds() {
+        var store = new InMemoryVectorStore();
+        ingestAs(Set.of("USER", "HR"), store, t -> t, Classification.INTERNAL, List.of("HR"), Map.of(), "doc.txt", "hello");
+        assertEquals(List.of("HR"), store.upserted.get(0).metadata().allowedRoles());
+    }
+
+    @Test
     void only_anonymized_text_is_stored() {
         var store = new InMemoryVectorStore();
         ingest(store, t -> t.replace("john@example.com", "[EMAIL]"), Classification.INTERNAL, List.of(), Map.of(),
@@ -169,11 +184,20 @@ class DefaultIngestServiceTest {
 
     private static void ingest(InMemoryVectorStore store, TextAnonymizerPort anonymizer, Classification classification,
                                List<String> roles, Map<String, String> attributes, String filename, String text) {
+        // A legitimate ingester holds the roles it targets, so these cases exercise the rest of the flow.
+        Set<String> actorRoles = new LinkedHashSet<>(roles);
+        actorRoles.add("USER");
+        ingestAs(actorRoles, store, anonymizer, classification, roles, attributes, filename, text);
+    }
+
+    private static void ingestAs(Set<String> actorRoles, InMemoryVectorStore store, TextAnonymizerPort anonymizer,
+                                 Classification classification, List<String> roles, Map<String, String> attributes,
+                                 String filename, String text) {
         new DefaultIngestService(
                 providerId -> new DummyEmbedding(), new DummySplitter(), store,
                 (a, r) -> new AntivirusScannerPort.ScanResult(AntivirusScannerPort.ScanResult.Verdict.CLEAN, null),
                 (a, e, d) -> {}, anonymizer, (s, d) -> {}, 1024, Set.of("text/plain"), new TextSplitterPort.SplitConfig(800, 0)
-        ).ingest(new ActorContext(new Identity("u1", "t1"), Set.of("USER")), new IngestDocumentUseCase.IngestCommand(
+        ).ingest(new ActorContext(new Identity("u1", "t1"), actorRoles), new IngestDocumentUseCase.IngestCommand(
                 filename, "text/plain", 5, AiProviderId.MISTRAL, classification, roles, attributes,
                 new ByteArrayInputStream(text.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     }

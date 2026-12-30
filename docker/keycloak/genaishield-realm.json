@@ -25,6 +25,10 @@
       {
         "name": "OPS",
         "description": "Reads metrics and the suspect list"
+      },
+      {
+        "name": "INGEST",
+        "description": "May ingest documents, a privileged act"
       }
     ]
   },
@@ -99,7 +103,8 @@
         ]
       },
       "realmRoles": [
-        "USER"
+        "USER",
+        "INGEST"
       ],
       "credentials": [
         {
@@ -123,7 +128,8 @@
       },
       "realmRoles": [
         "USER",
-        "HR"
+        "HR",
+        "INGEST"
       ],
       "credentials": [
         {
@@ -146,7 +152,8 @@
         ]
       },
       "realmRoles": [
-        "USER"
+        "USER",
+        "INGEST"
       ],
       "credentials": [
         {

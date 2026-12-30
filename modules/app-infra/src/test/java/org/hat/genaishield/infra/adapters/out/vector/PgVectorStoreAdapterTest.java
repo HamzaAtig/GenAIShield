@@ -24,6 +24,7 @@ class PgVectorStoreAdapterTest {
         String sql = new PgVectorFilterExpressionConverter().convertExpression(filter);
         assertTrue(sql.contains("$.\"tenantId\" == \"tenant-a\""
                 + " && ($.\"allowedRoles\" == \"USER\" || $.\"allowedRoles\" == \"*\")"
+                + " && ($.\"classification\" == \"PUBLIC\" || $.\"classification\" == \"INTERNAL\")"
                 + " && $.\"documentId\" == \"doc1\""), sql);
     }
 
@@ -43,21 +44,30 @@ class PgVectorStoreAdapterTest {
     @Test
     void rows_the_caller_may_not_read_are_dropped_even_if_the_database_returns_them() {
         var store = new FakeStore(List.of(
-                row("tenant-b", "d1", List.of("*")),
-                row("tenant-a", "d2", List.of("HR")),
-                row("tenant-a", "d3", List.of()),
-                row("tenant-a", "bad id'", List.of("USER")),
-                row("tenant-a", "d5", List.of("USER"))));
+                row("tenant-b", "d1", List.of("*"), "INTERNAL"),         // wrong tenant
+                row("tenant-a", "d2", List.of("HR"), "INTERNAL"),        // not in the audience
+                row("tenant-a", "d3", List.of(), "INTERNAL"),            // no audience at all
+                row("tenant-a", "bad id'", List.of("USER"), "INTERNAL"), // unsafe document id
+                row("tenant-a", "d5", List.of("USER"), "CONFIDENTIAL"),  // in audience, but not cleared for the level
+                row("tenant-a", "d6", List.of("USER"), "INTERNAL")));    // readable
         var reported = new ArrayList<ThreatSignal>();
         var found = new PgVectorStoreAdapter(store, (s, d) -> reported.add(s)).search(actor, new VectorQuery("q", new float[0], 6, null));
-        assertEquals(Collections.nCopies(4, ThreatSignal.ISOLATION_MISMATCH), reported);
-        assertEquals(List.of("d5"), found.stream().map(s -> s.chunk().document().id()).toList());
-        assertEquals(Classification.CONFIDENTIAL, found.get(0).chunk().metadata().classification());
+        assertEquals(Collections.nCopies(5, ThreatSignal.ISOLATION_MISMATCH), reported);
+        assertEquals(List.of("d6"), found.stream().map(s -> s.chunk().document().id()).toList());
+        assertEquals(Classification.INTERNAL, found.get(0).chunk().metadata().classification());
     }
 
-    private static Document row(String tenant, String doc, List<String> roles) {
+    @Test
+    void a_cleared_role_reads_a_higher_classification() {
+        var ops = new ActorContext(new Identity("oscar", "tenant-a"), Set.of("OPS"));
+        var store = new FakeStore(List.of(row("tenant-a", "r1", List.of("OPS"), "RESTRICTED")));
+        var found = new PgVectorStoreAdapter(store, (s, d) -> { }).search(ops, new VectorQuery("q", new float[0], 6, null));
+        assertEquals(List.of("r1"), found.stream().map(s -> s.chunk().document().id()).toList());
+    }
+
+    private static Document row(String tenant, String doc, List<String> roles, String classification) {
         return new Document("text", Map.of("tenantId", tenant, "documentId", doc, "chunkId", "c1",
-                "allowedRoles", roles, "classification", "CONFIDENTIAL"));
+                "allowedRoles", roles, "classification", classification));
     }
 
     private static final class FakeStore implements VectorStore {

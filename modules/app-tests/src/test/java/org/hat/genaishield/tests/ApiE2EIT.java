@@ -454,10 +454,24 @@ class ApiE2EIT {
         return rest.postForEntity(url("/api/v1/chat"), new HttpEntity<>(body, h), Map.class);
     }
 
+    /** A legitimate ingester holds INGEST and the roles it assigns to the document. */
+    private static String[] ingesterRoles(String allowedRoles) {
+        java.util.LinkedHashSet<String> roles = new java.util.LinkedHashSet<>();
+        roles.add("USER");
+        roles.add("INGEST");
+        if (allowedRoles != null) {
+            for (String r : allowedRoles.split(",")) {
+                String t = r.trim();
+                if (!t.isEmpty() && !t.equals("*")) roles.add(t);
+            }
+        }
+        return roles.toArray(new String[0]);
+    }
+
     private ResponseEntity<Map> ingest(String tenant, String user, String allowedRoles, String content, String attributes) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.MULTIPART_FORM_DATA);
-        h.setBearerAuth(TestIssuer.token(tenant, user, "USER"));
+        h.setBearerAuth(TestIssuer.token(tenant, user, ingesterRoles(allowedRoles)));
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("provider", "MISTRAL");
         body.add("allowedRoles", allowedRoles);
@@ -516,7 +530,7 @@ class ApiE2EIT {
                                            String content, String attributesJson, String filename) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.MULTIPART_FORM_DATA);
-        h.setBearerAuth(TestIssuer.token(tenant, user, "USER"));
+        h.setBearerAuth(TestIssuer.token(tenant, user, "USER", "INGEST"));
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("provider", "MISTRAL");
