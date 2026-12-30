@@ -8,6 +8,6 @@ RUN mvn -B -q -DskipTests -pl modules/app-api -am package
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 RUN useradd --system app && mkdir logs && chown app logs
-COPY --from=build /src/modules/app-api/target/app-api-*.jar app.jar
+COPY --from=build /src/modules/app-api/target/app-api-*-boot.jar app.jar
 USER app
 ENTRYPOINT ["java", "-jar", "app.jar"]

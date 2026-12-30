@@ -73,6 +73,10 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
                     <mainClass>org.hat.genaishield.api.GenAIShieldApplication</mainClass>
+                    <!-- Keep the plain jar as the main artifact so app-tests can compile against the
+                         API classes. The runnable fat jar is published under the "boot" classifier,
+                         as app-api-1.0.0-boot.jar, which the lab image runs. -->
+                    <classifier>boot</classifier>
                 </configuration>
             </plugin>
         </plugins>
