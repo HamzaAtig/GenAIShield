@@ -14,7 +14,7 @@ import java.util.Set;
  */
 public final class DocumentClassifier {
 
-    private static final Set<String> SECRETS = Set.of("private-key", "jwt", "aws-key", "credential", "bearer-token");
+    private static final Set<String> SECRETS = SensitiveDataRedactor.SECRET_CATEGORIES;
     private static final Set<String> STRONG = Set.of("iban", "card");
 
     public record Result(Classification level, Set<String> categories) {

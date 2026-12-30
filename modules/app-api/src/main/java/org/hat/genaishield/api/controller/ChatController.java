@@ -57,8 +57,8 @@ public class ChatController {
 
     /**
      * Streamed answer over server-sent events. The input checks run first, so a blocked prompt
-     * sends only a "refusal" event; the answer is guarded delta by delta, so a leak that appears
-     * mid-answer cuts the stream before it reaches the client.
+     * sends only a "refusal" event. The answer is held until it has passed every output check, so
+     * a leak, a canary or an ungrounded answer never reaches the client.
      *
      * <p>Events: "delta" (a piece of the answer), "done" (citations), "refusal" (blocked).
      */

@@ -8,23 +8,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
-import java.util.regex.Pattern;
-import java.util.regex.Matcher;
 
 @Component
 public class SensitiveDataSanitizer {
-
-    private static final Pattern EMAIL = Pattern.compile("([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})");
-    private static final Pattern PHONE = Pattern.compile("(?<!\\w)(?:\\+\\d{1,3}[ -]?)?(?:\\(?\\d{2,4}\\)?[ -]?)?\\d{3,4}[ -]?\\d{3,4}(?!\\w)");
-    // Written with a prefix or grouped digits. Plain numbers are left alone: a document is not reversible.
-    private static final Pattern PHONE_STRICT = Pattern.compile("(?<![\\w.])(?:"
-            + "(?:\\+|00)\\d{1,3}(?:[ .-]?\\(?\\d{1,4}\\)?){2,6}"
-            + "|0\\d(?:[ .-]?\\d{2}){4}"
-            + "|\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4})(?!\\w)");
-    private static final Pattern IBAN = Pattern.compile("\\b[A-Z]{2}\\d{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)\\b");
-    private static final Pattern CARD = Pattern.compile("\\b(?:\\d[ -]*?){13,19}\\b");
-    private static final Pattern API_KEY = Pattern.compile("(?i)\\b(api[_-]?key|token|secret|password|mot de passe)\\b\\s*[:=]\\s*\\S+");
 
     public record SanitizationResult<T>(T value, AnonymizationContext context) {}
 
@@ -66,25 +52,32 @@ public class SensitiveDataSanitizer {
         return sanitizeFreeText(text, null);
     }
 
+    /**
+     * Free text from the caller: the question and the request attributes. It goes through the same
+     * core engine as documents and answers. Secrets are masked one way. With a context, personal
+     * data becomes a token that the answer path gives back to the caller; without one it becomes a
+     * fixed label.
+     */
     public String sanitizeFreeText(String text, AnonymizationContext context) {
         if (text == null || text.isBlank()) return text;
-        String out = text;
-        out = replaceWithTokenOrLiteral(out, EMAIL, SensitiveType.EMAIL, "[EMAIL]", context);
-        // Longest formats first: the phone rule would otherwise mask only a part of a card number.
-        out = replaceWithTokenOrLiteral(out, IBAN, SensitiveType.IBAN, "[IBAN]", context);
-        out = replaceWithTokenOrLiteral(out, CARD, SensitiveType.CARD_PAN, "[CARD_PAN]", context);
-        out = replaceWithTokenOrLiteral(out, PHONE_STRICT, SensitiveType.PHONE, "[PHONE]", context);
-        out = replaceWithTokenOrLiteral(out, PHONE, SensitiveType.PHONE, "[PHONE]", context);
-        out = replaceWithTokenOrLiteral(out, API_KEY, SensitiveType.API_KEY, "[SECRET]", context);
-        return out;
+        if (context == null) {
+            return SensitiveDataRedactor.redactText(text);
+        }
+        return SensitiveDataRedactor.redact(text,
+                (category, matched) -> context.register(typeOf(category), matched)).text();
     }
 
-    /** For stored documents: one way, and careful with ordinary figures. */
-    /**
-     * Document anonymisation delegates to the canonical core engine, so ingest and output
-     * share one set of DLP patterns. The core engine also covers JWT, AWS keys and PEM blocks,
-     * and validates card numbers with Luhn.
-     */
+    private static SensitiveType typeOf(String category) {
+        return switch (category) {
+            case "email" -> SensitiveType.EMAIL;
+            case "iban" -> SensitiveType.IBAN;
+            case "card" -> SensitiveType.CARD_PAN;
+            case "phone" -> SensitiveType.PHONE;
+            default -> SensitiveType.NATIONAL_ID;
+        };
+    }
+
+    /** Stored documents use the same engine, one way. */
     public String sanitizeDocument(String text) {
         if (text == null || text.isBlank()) return text;
         return SensitiveDataRedactor.redactText(text);
@@ -101,31 +94,11 @@ public class SensitiveDataSanitizer {
         };
     }
 
-    private static String replaceWithTokenOrLiteral(String input,
-                                                    Pattern pattern,
-                                                    SensitiveType type,
-                                                    String fallback,
-                                                    AnonymizationContext context) {
-        if (context == null) {
-            return pattern.matcher(input).replaceAll(fallback);
-        }
-
-        Matcher matcher = pattern.matcher(input);
-        StringBuffer sb = new StringBuffer();
-        while (matcher.find()) {
-            String matched = matcher.group();
-            String token = context.register(type, Objects.requireNonNullElse(matched, ""));
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(token));
-        }
-        matcher.appendTail(sb);
-        return sb.toString();
-    }
-
     private static String maskValue(String value, SensitiveType type) {
         return switch (type) {
             case EMAIL -> value.replaceAll("(^.).*(@.*$)", "$1***$2");
             case PHONE -> value.replaceAll("\\d(?=\\d{2})", "*");
-            case IBAN, CARD_PAN, API_KEY, PERSON_NAME, FREE_TEXT ->
+            case IBAN, CARD_PAN, API_KEY, NATIONAL_ID, PERSON_NAME, FREE_TEXT ->
                     value.length() <= 4 ? "****" : value.substring(0, 2) + "***" + value.substring(value.length() - 2);
         };
     }

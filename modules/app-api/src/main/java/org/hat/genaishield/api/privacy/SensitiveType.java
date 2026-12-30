@@ -7,5 +7,6 @@ public enum SensitiveType {
     IBAN,
     CARD_PAN,
     API_KEY,
+    NATIONAL_ID,
     PERSON_NAME
 }

@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,6 +44,7 @@ class ChatControllerMockMvcTest {
                 .andExpect(jsonPath("$.answer", is("ok-answer")))
                 .andExpect(jsonPath("$.citations[0].documentId", is("doc-1")));
 
-        assertEquals("Contact me at [[GS_EMAIL_1]]", captured.get().question());
+        assertTrue(captured.get().question().matches("Contact me at \\[\\[GS_EMAIL_1_[0-9a-f]{8}]]"),
+                captured.get().question());
     }
 }

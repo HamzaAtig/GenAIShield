@@ -14,7 +14,8 @@ public interface ChatUseCase {
 
     /**
      * Stream the answer. The same input checks run first, so a blocked prompt streams nothing but
-     * a refusal; the answer is guarded delta by delta before it reaches the sink.
+     * a refusal. Nothing reaches the sink before the answer has passed the same output checks as
+     * {@link #chat}.
      *
      * <p>The default adapts {@link #chat} into a single delta, so an implementation that does not
      * stream still works through this method.

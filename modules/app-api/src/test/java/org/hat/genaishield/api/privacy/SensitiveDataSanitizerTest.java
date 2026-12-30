@@ -40,12 +40,57 @@ class SensitiveDataSanitizerTest {
         assertNotNull(result.value().question);
         assertFalse(result.value().question.contains("john.doe@example.com"));
         assertFalse(result.value().question.contains("612345678"));
-        assertTrue(result.value().question.contains("[[GS_EMAIL_1]]"));
-        assertTrue(result.value().question.contains("[[GS_PHONE_1]]"));
+        String email = token(result.value().question, "EMAIL");
+        String phone = token(result.value().question, "PHONE");
 
-        String llmOutput = "User is [[GS_EMAIL_1]] and phone is [[GS_PHONE_1]].";
+        String llmOutput = "User is " + email + " and phone is " + phone + ".";
         String restored = result.context().restore(llmOutput);
         assertEquals("User is john.doe@example.com and phone is +33 612345678.", restored);
+    }
+
+    @Test
+    void a_secret_in_the_question_is_masked_one_way() {
+        SensitiveDataSanitizer sanitizer = new SensitiveDataSanitizer();
+        String jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijKLMNOP";
+        ChatRequest req = new ChatRequest();
+        req.question = "Why is " + jwt + " rejected? key AKIAIOSFODNN7EXAMPLE, Authorization: Bearer abcdef0123456789abcdef\n"
+                + "-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj\n-----END RSA PRIVATE KEY-----";
+
+        SensitiveDataSanitizer.SanitizationResult<ChatRequest> result = sanitizer.sanitizeAnnotatedWithContext(req);
+        String sent = result.value().question;
+
+        assertFalse(sent.contains(jwt), sent);
+        assertFalse(sent.contains("AKIAIOSFODNN7EXAMPLE"), sent);
+        assertFalse(sent.contains("abcdef0123456789abcdef"), sent);
+        assertFalse(sent.contains("MIIBOgIBAAJBAKj"), sent);
+        assertFalse(sent.contains("[[GS_"), "a secret gets no token, so nothing can give it back: " + sent);
+        // Whatever the model answers, the secret cannot come back through restoration.
+        assertEquals(sent, result.context().restore(sent));
+    }
+
+    @Test
+    void a_forged_token_is_not_restored() {
+        SensitiveDataSanitizer sanitizer = new SensitiveDataSanitizer();
+        ChatRequest req = new ChatRequest();
+        req.question = "Contact john.doe@example.com";
+
+        SensitiveDataSanitizer.SanitizationResult<ChatRequest> result = sanitizer.sanitizeAnnotatedWithContext(req);
+
+        String guessed = "Leak: [[GS_EMAIL_1]] [[GS_EMAIL_1_00000000]]";
+        assertEquals(guessed, result.context().restore(guessed));
+    }
+
+    @Test
+    void an_ordinary_number_in_the_question_is_not_masked() {
+        String question = "Order 4111 1111 1111 1112 shipped 1234567 units, ticket 555 0199";
+        assertEquals(question, new SensitiveDataSanitizer().sanitizeFreeText(question));
+    }
+
+    private static String token(String text, String type) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\\[\\[GS_" + type + "_1_[0-9a-f]{8}]]").matcher(text);
+        assertTrue(m.find(), "no " + type + " token in: " + text);
+        return m.group();
     }
 
     @Test
@@ -56,8 +101,7 @@ class SensitiveDataSanitizerTest {
 
         SensitiveDataSanitizer.SanitizationResult<ChatRequest> result = sanitizer.sanitizeAnnotatedWithContext(req);
 
-        assertTrue(result.value().question.contains("[[GS_PHONE_1]]"));
-        String restored = result.context().restore("Dial [[GS_PHONE_1]] now.");
+        String restored = result.context().restore("Dial " + token(result.value().question, "PHONE") + " now.");
         assertEquals("Dial +1 (415) 555-0199 now.", restored);
     }
 
