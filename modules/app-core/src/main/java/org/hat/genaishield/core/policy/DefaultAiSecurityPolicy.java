@@ -14,7 +14,11 @@ public final class DefaultAiSecurityPolicy implements AiSecurityPolicyPort {
 
     public DefaultAiSecurityPolicy(double warnThreshold, double blockThreshold) {
         this.delegate = new CompositeAiSecurityPolicy(List.of(
+                new ContextStuffingRule(),
                 new ExfiltrationRule(),
+                new JailbreakRule(),
+                new EncodedPayloadRule(),
+                new UrlExfiltrationRule(),
                 new ModerationRule(LocalModerationEngine.defaultEngine(), warnThreshold, blockThreshold),
                 new PromptInjectionRule(),
                 new DefaultSanitizationRule()
