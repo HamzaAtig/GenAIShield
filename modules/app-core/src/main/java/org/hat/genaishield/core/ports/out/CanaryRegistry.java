@@ -24,4 +24,10 @@ public interface CanaryRegistry {
 
     /** Register a canary for a tenant, or return the existing one. */
     Canary register(String tenantId);
+
+    /**
+     * Drops the canary of a tenant, when its document could not be written. A canary that is
+     * registered but absent from the corpus would never trip. True when there was one.
+     */
+    boolean forget(String tenantId);
 }

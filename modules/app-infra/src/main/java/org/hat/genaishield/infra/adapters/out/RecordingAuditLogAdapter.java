@@ -21,7 +21,7 @@ import java.util.Map;
  * bounded in-memory ring so a SOC can query them. The durable record stays the log; this window is
  * for live investigation and export, and is capped so it cannot grow without limit.
  */
-public final class RecordingAuditLogAdapter implements AuditLogPort, AuditQueryPort {
+public final class RecordingAuditLogAdapter implements AuditStore {
 
     private static final Logger AUDIT = LoggerFactory.getLogger("AUDIT");
 

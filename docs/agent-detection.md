@@ -68,7 +68,8 @@ The metric is `genaishield.sentinel.signals`.
 - Without a valid token, the caller is a network address: people behind one address share that score.
 - Behind a reverse proxy, set `server.forward-headers-strategy=native`. Otherwise every request seems to come from the proxy, and one attacker would block everyone.
 - A slow agent, or one that spreads over many addresses, stays under the thresholds.
-- Scores are kept in memory: they are lost at restart and not shared between instances.
+- Scores and quarantines are kept in the database: they outlive a restart and add up across instances. Another instance sees a quarantine within `GENAISHIELD_STATE_CACHE_SECONDS` (5 by default). The paths and one-time keys of the current window are still counted by each instance.
+- With `GENAISHIELD_STATE_STORE=memory`, scores are lost at restart and not shared between instances.
 - A honeytoken is looked for in headers, the query string and the first 64 KB of a JSON body, not in uploaded files.
 
 ## Tests

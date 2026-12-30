@@ -70,6 +70,19 @@ genaishield:
     # development database password. Set this to true only on an isolated network where the
     # issuer cannot be https (a lab, for example). It never excuses the default password.
     allow-insecure-issuer: ${GENAISHIELD_ALLOW_INSECURE_ISSUER:false}
+  state:
+    # Where the service keeps what it decides and learns while it runs: tenant policy and quota
+    # overrides, canaries, audit events, threat scores and quota counters.
+    # jdbc: in the database. It outlives a restart and it is one state for every instance.
+    # memory: in the instance. Lost at restart, different on each instance. Development only.
+    store: ${GENAISHIELD_STATE_STORE:jdbc}
+    # Settings and scores are read on every request and reused for this long. It is also the
+    # time another instance takes to see a change made here.
+    cache-seconds: ${GENAISHIELD_STATE_CACHE_SECONDS:5}
+  audit:
+    # Audit events older than this leave the database. Zero keeps them all. The structured log
+    # is not touched.
+    retention-days: ${GENAISHIELD_AUDIT_RETENTION_DAYS:90}
   isolation:
     # The database enforces the tenant boundary too (row-level security on the vector table), but
     # only for an ordinary database role. true refuses to start when the API connects as a

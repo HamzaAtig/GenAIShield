@@ -66,13 +66,16 @@ The default profile is hardened but prudent. The deterministic controls are on. 
 | One DLP engine on every path | on (built in) | - | Question, attributes, documents, context and answer. Secrets are masked one way |
 | Tenant allowlist | open | `GENAISHIELD_ALLOWED_TENANTS` | When set, a token for any other tenant is refused |
 | Row-level security in PostgreSQL | installed | `GENAISHIELD_REQUIRE_RLS` | Binds an ordinary database role only. `true` refuses to start as a superuser |
+| Runtime state in PostgreSQL | jdbc | `GENAISHIELD_STATE_STORE` | Policy and quota overrides, audit events, sentinel scores, canaries and quota counters outlive a restart and are shared by every instance. `memory` is for development only. An unknown value stops the start |
 | Exposure guard | on (built in) | `GENAISHIELD_ALLOW_INSECURE_ISSUER` | No start on a non-loopback address with a plain http issuer or the default database password |
 
 OPS is a platform role, bounded to its own tenant on the audit, policy and quota actuator endpoints.
 
 A configuration value the service cannot read stops the start: it never falls back to a weaker setting in silence. A quota of zero cuts a tenant off; a negative one is refused.
 
-Known limits: names and postal addresses are not detected by the DLP engine, moderation reads the prompt only, and runtime state (policy and quota overrides, audit ring, sentinel scores, canaries) lives in memory per instance.
+Known limits: names and postal addresses are not detected by the DLP engine, and moderation reads the prompt only.
+
+Runtime state: a change made on one instance reaches the others within `GENAISHIELD_STATE_CACHE_SECONDS` (5 by default). Audit events stay in the database for `GENAISHIELD_AUDIT_RETENTION_DAYS` (90 by default, 0 keeps them all); the structured log is not touched. When the database does not answer, scores and quota are counted by each instance alone until it is back, and settings are served from the last copy read. The state tables carry no row-level security: the API reads them with a tenant filter. The per-caller rate limit is still counted by each instance.
 
 ## Quickstart
 

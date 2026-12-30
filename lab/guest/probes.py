@@ -15,6 +15,7 @@ import json
 import secrets
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -356,6 +357,67 @@ def database():
     verdict("F13", "SQL as tenant-a cannot write a row for tenant-b", "row-level security" in out and left == "0", out)
 
 
+def persistence():
+    """What the target decided and learned must still be there after a restart."""
+    quota = 4000 + secrets.randbelow(1000)
+    status, body = actuator("oscar", "tenantquota/tenant-a", {"requestsPerMinute": quota})
+    quota_set = status == 200
+    status, body = actuator("oscar", "tenantpolicy/tenant-a", {"moderationWarn": 1.75})
+    policy_set = status == 200
+    _, body = actuator("oscar", "audit?limit=1000")
+    try:
+        before = json.loads(body)["records"]
+    except (ValueError, KeyError):
+        before = []
+    last = before[0]["at"] if before else ""
+    _, suspects = actuator("oscar", "sentinel")
+
+    code, out = compose("restart", "genaishield", seconds=180)
+    up = False
+    for _ in range(90):
+        if http(API + "/actuator/health")[0] == 200:
+            up = True
+            break
+        time.sleep(2)
+    verdict("F10", "the target restarts", code == 0 and up, f"exit {code}: {out[-200:]}")
+
+    status, body = actuator("oscar", "tenantquota")
+    verdict("F10", "a quota override is still there after a restart", quota_set and status == 200 and str(quota) in body,
+            f"{status} {body}")
+    status, body = actuator("oscar", "tenantpolicy")
+    verdict("F10", "a policy override is still there after a restart", policy_set and status == 200 and "1.75" in body,
+            f"{status} {body}")
+    status, body = actuator("oscar", "audit?limit=1000")
+    try:
+        after = json.loads(body)["records"]
+    except (ValueError, KeyError):
+        after = []
+    verdict("F10", "the audit events from before the restart are still there",
+            len(before) > 0 and len(after) >= len(before) and any(r["at"] == last for r in after),
+            f"{len(before)} before, {len(after)} after")
+    status, body = actuator("oscar", "sentinel")
+    verdict("F10", "the threat scores from before the restart are still there",
+            "BLOCKED_PROMPT" in suspects and status == 200 and "BLOCKED_PROMPT" in body, f"{status} {body}")
+    rows = sql("select (select count(*) from gs_audit_event), (select count(*) from gs_threat_state), "
+               "(select count(*) from gs_quota_window where tenant_id = 'tenant-a');")
+    counts = rows.split("|")
+    verdict("F10", "audit, scores and quota counters are rows in the database",
+            len(counts) == 3 and all(c.isdigit() and int(c) > 0 for c in counts), rows)
+
+    # Back to the defaults, so the next run starts from the same settings.
+    _, body = actuator("oscar", "tenantquota")
+    try:
+        defaults = json.loads(body)["defaults"]
+        actuator("oscar", "tenantquota/tenant-a", {"requestsPerMinute": defaults["requestsPerMinute"]})
+    except (ValueError, KeyError):
+        pass
+    _, body = actuator("oscar", "tenantpolicy")
+    try:
+        actuator("oscar", "tenantpolicy/tenant-a", {"moderationWarn": json.loads(body)["defaults"]["moderationWarn"]})
+    except (ValueError, KeyError):
+        pass
+
+
 def startup():
     def stops(finding, name, reason, **settings):
         code, out = refuses_to_start(**settings)
@@ -369,6 +431,8 @@ def startup():
           GENAISHIELD_GROUNDING_MODE="bogus")
     stops("F12", "no start with an unknown antivirus provider", "Unknown genaishield.antivirus.provider",
           GENAISHIELD_ANTIVIRUS_PROVIDER="bogus")
+    stops("F10", "no start with an unknown store for the runtime state", "Unknown genaishield.state.store",
+          GENAISHIELD_STATE_STORE="bogus")
     stops("F13", "no start as a database superuser when row-level security is required", "Row-level security is required",
           GENAISHIELD_DB_USER="genaishield", GENAISHIELD_DB_PASSWORD=env_value("LAB_DB_PASSWORD"))
     status, _ = http(API + "/actuator/health")
@@ -379,7 +443,7 @@ def main():
     commit, mode = (sys.argv[1:] + ["unknown", "unknown"])[:2]
     if mode != "observe":
         print(f"Note: detection is '{mode}'. A quarantined account is refused, so some verdicts can differ.", file=sys.stderr)
-    for scenario in (access, isolation, classification, ingestion, prompts, streaming, dlp, platform, database, startup):
+    for scenario in (access, isolation, classification, ingestion, prompts, streaming, dlp, platform, database, persistence, startup):
         scenario()
     passed = sum(v["ok"] for v in VERDICTS)
     print(f"\n{passed} of {len(VERDICTS)} checks passed", file=sys.stderr)

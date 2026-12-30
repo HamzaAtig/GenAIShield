@@ -1,6 +1,7 @@
 package org.hat.genaishield.api.security;
 
 import org.hat.genaishield.core.ports.out.TenantQuotaRegistry;
+import org.hat.genaishield.core.ports.out.TenantUsagePort;
 
 import java.time.Clock;
 import java.util.Collections;
@@ -21,37 +22,28 @@ public final class TenantQuotaLimiter {
 
     private final TenantQuotaRegistry registry;
     private final Clock clock;
-    // Per tenant: [windowMinute, requests, tokens].
-    private final Map<String, long[]> windows = Collections.synchronizedMap(
-            new LinkedHashMap<>(16, 0.75f, true) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, long[]> eldest) {
-                    return size() > MAX_TRACKED_TENANTS;
-                }
-            });
+    private final TenantUsagePort usage;
 
+    /** Counts in this instance only. */
     public TenantQuotaLimiter(TenantQuotaRegistry registry, Clock clock) {
-        this.registry = registry;
-        this.clock = clock == null ? Clock.systemUTC() : clock;
+        this(registry, clock, TenantUsagePort.inMemory(MAX_TRACKED_TENANTS));
     }
 
-    public synchronized Result check(String tenantId, long estimatedTokens) {
+    /** Counts where the port counts: shared by every instance when it is the database. */
+    public TenantQuotaLimiter(TenantQuotaRegistry registry, Clock clock, TenantUsagePort usage) {
+        this.registry = registry;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
+        this.usage = usage;
+    }
+
+    public Result check(String tenantId, long estimatedTokens) {
         long minute = clock.millis() / 60_000L;
-        long[] window = windows.get(tenantId);
-        if (window == null || window[0] != minute) {
-            window = new long[]{minute, 0, 0};
-            windows.put(tenantId, window);
-        }
         TenantQuotaRegistry.TenantQuota quota = registry.effective(tenantId);
         long tokens = Math.max(0, estimatedTokens);
-        if (window[1] + 1 > quota.requestsPerMinute()) {
-            return Result.RATE_EXCEEDED;
-        }
-        if (window[2] + tokens > quota.tokensPerMinute()) {
-            return Result.BUDGET_EXCEEDED;
-        }
-        window[1] += 1;
-        window[2] += tokens;
-        return Result.OK;
+        return switch (usage.tryConsume(tenantId, minute, tokens, quota.requestsPerMinute(), quota.tokensPerMinute())) {
+            case OK -> Result.OK;
+            case RATE_EXCEEDED -> Result.RATE_EXCEEDED;
+            case BUDGET_EXCEEDED -> Result.BUDGET_EXCEEDED;
+        };
     }
 }

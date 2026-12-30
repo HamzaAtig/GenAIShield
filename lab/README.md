@@ -48,7 +48,8 @@ the commit the images were built from. It exits with an error if one check fails
 What it covers: access and tenant allowlist, isolation by tenant, audience and classification,
 ingestion rights and poisoned documents, prompt attacks and their encodings, streaming, masking of
 personal data and secrets on the question and on documents, the scope of the OPS endpoints, isolation
-in SQL, and the refusals to start with an unsafe configuration.
+in SQL, what is still there after a restart of the target (overrides, audit events, threat scores),
+and the refusals to start with an unsafe configuration.
 
 The fake model helps: it tells which sensitive values it received in clear, and it sends a question
 back as it received it. So a verdict says what GenAIShield stopped, not what a careful model avoided.

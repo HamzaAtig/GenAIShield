@@ -12,7 +12,6 @@ import org.hat.genaishield.infra.adapters.embedding.OllamaEmbeddingAdapter;
 import org.hat.genaishield.infra.adapters.out.chat.MistralGenerationAdapter;
 import org.hat.genaishield.infra.adapters.out.chat.OllamaGenerationAdapter;
 import org.hat.genaishield.infra.adapters.out.ClamAvScannerAdapter;
-import org.hat.genaishield.infra.adapters.out.RecordingAuditLogAdapter;
 import org.hat.genaishield.infra.adapters.out.NoopAntivirusScannerAdapter;
 import org.hat.genaishield.infra.adapters.out.SimpleTextSplitterAdapter;
 import org.slf4j.Logger;
@@ -44,12 +43,6 @@ public class CoreWiringConfig {
     @Bean
     AiSecurityPolicyPort aiSecurityPolicyPort(org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicyRegistry) {
         return new DefaultAiSecurityPolicy(tenantPolicyRegistry);
-    }
-
-    /** One instance serves both the write port (AuditLogPort) and the read port (AuditQueryPort). */
-    @Bean
-    RecordingAuditLogAdapter auditLogPort(@Value("${genaishield.audit.buffer-size:1000}") int bufferSize) {
-        return new RecordingAuditLogAdapter(bufferSize, java.time.Clock.systemUTC());
     }
 
     @Bean

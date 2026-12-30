@@ -72,17 +72,27 @@ public class CanarySeeder implements ApplicationRunner {
     }
 
     private void seed(String tenant) {
+        // A canary that is already registered has its document in the corpus: both outlive a
+        // restart. Seeding again would add one more decoy at each start.
+        if (registry.forTenant(tenant).isPresent()) {
+            LOG.info("Canary already in place for tenant {}", tenant);
+            return;
+        }
         CanaryRegistry.Canary canary = registry.register(tenant);
-        String text = baitText(canary.marker());
-        float[] embedding = router.embedding(embeddingProvider).embed(text);
-
-        ActorContext actor = new ActorContext(new Identity("canary-seeder", tenant), Set.of("OPS"));
-        VectorStorePort.ChunkMetadata metadata = new VectorStorePort.ChunkMetadata(
-                tenant, Classification.INTERNAL, List.of("USER"), Map.of("canary", "true"));
-        VectorStorePort.EmbeddedChunk chunk = new VectorStorePort.EmbeddedChunk(
-                new DocumentRef(canary.documentId()), "c1", text, embedding, metadata);
-
-        vectorStore.upsert(actor, List.of(chunk));
+        try {
+            String text = baitText(canary.marker());
+            float[] embedding = router.embedding(embeddingProvider).embed(text);
+            ActorContext actor = new ActorContext(new Identity("canary-seeder", tenant), Set.of("OPS"));
+            VectorStorePort.ChunkMetadata metadata = new VectorStorePort.ChunkMetadata(
+                    tenant, Classification.INTERNAL, List.of("USER"), Map.of("canary", "true"));
+            VectorStorePort.EmbeddedChunk chunk = new VectorStorePort.EmbeddedChunk(
+                    new DocumentRef(canary.documentId()), "c1", text, embedding, metadata);
+            vectorStore.upsert(actor, List.of(chunk));
+        } catch (RuntimeException e) {
+            // Registered without a document, it would never trip and never be seeded again.
+            registry.forget(tenant);
+            throw e;
+        }
         LOG.info("Canary seeded for tenant {} as document {}", tenant, canary.documentId());
     }
 

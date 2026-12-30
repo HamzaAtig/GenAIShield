@@ -330,6 +330,11 @@ class DefaultChatServiceTest {
             }
 
             @Override
+            public boolean forget(String tenantId) {
+                return false;
+            }
+
+            @Override
             public Canary register(String tenantId) {
                 return canary;
             }
