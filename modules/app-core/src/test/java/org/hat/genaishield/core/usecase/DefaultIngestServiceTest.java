@@ -116,6 +116,39 @@ class DefaultIngestServiceTest {
         assertTrue(signals.isEmpty());
     }
 
+    @Test
+    void auto_classify_raises_a_secret_to_restricted_and_locks_down_roles() {
+        var store = new InMemoryVectorStore();
+        autoClassifying(store).ingest(actor(), cmd("k.txt", "deploy key AKIAIOSFODNN7EXAMPLE for the job"));
+        assertEquals(Classification.RESTRICTED, store.upserted.get(0).metadata().classification());
+        assertEquals(List.of("OPS"), store.upserted.get(0).metadata().allowedRoles());
+    }
+
+    @Test
+    void auto_classify_raises_a_strong_identifier_to_confidential() {
+        var store = new InMemoryVectorStore();
+        autoClassifying(store).ingest(actor(), cmd("iban.txt", "transfer to DE89370400440532013000 today"));
+        assertEquals(Classification.CONFIDENTIAL, store.upserted.get(0).metadata().classification());
+        assertEquals(List.of("OPS"), store.upserted.get(0).metadata().allowedRoles());
+    }
+
+    @Test
+    void without_auto_classify_the_declared_level_is_kept() {
+        var store = new InMemoryVectorStore();
+        poisonAware(store, new ArrayList<>(), false)
+                .ingest(actor(), cmd("k.txt", "deploy key AKIAIOSFODNN7EXAMPLE for the job"));
+        assertEquals(Classification.INTERNAL, store.upserted.get(0).metadata().classification());
+        assertTrue(store.upserted.get(0).metadata().allowedRoles().isEmpty());
+    }
+
+    private static DefaultIngestService autoClassifying(InMemoryVectorStore store) {
+        return new DefaultIngestService(
+                providerId -> new DummyEmbedding(), new DummySplitter(), store,
+                (a, r) -> new AntivirusScannerPort.ScanResult(AntivirusScannerPort.ScanResult.Verdict.CLEAN, null),
+                (a, e, d) -> {}, t -> t, (s, d) -> {}, 4096, Set.of("text/plain"),
+                new TextSplitterPort.SplitConfig(800, 0), false, null, true);
+    }
+
     private static DefaultIngestService poisonAware(InMemoryVectorStore store, List<ThreatSignal> signals, boolean reject) {
         return new DefaultIngestService(
                 providerId -> new DummyEmbedding(), new DummySplitter(), store,

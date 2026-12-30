@@ -207,7 +207,8 @@ public class CoreWiringConfig {
                                                 TextAnonymizerPort textAnonymizerPort,
                                                 ThreatSignalPort threatSignalPort,
                                                 org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicyRegistry,
-                                                @Value("${genaishield.ingest.reject-poisoned:false}") boolean rejectPoisoned) {
+                                                @Value("${genaishield.ingest.reject-poisoned:false}") boolean rejectPoisoned,
+                                                @Value("${genaishield.ingest.auto-classify:false}") boolean autoClassify) {
         return new DefaultIngestService(
                 router,
                 textSplitterPort,
@@ -220,7 +221,8 @@ public class CoreWiringConfig {
                 Set.of("text/plain", "text/markdown", "application/json"),
                 new TextSplitterPort.SplitConfig(800, 100),
                 rejectPoisoned,
-                tenantPolicyRegistry
+                tenantPolicyRegistry,
+                autoClassify
         );
     }
 

@@ -7,6 +7,7 @@ import org.hat.genaishield.core.domain.DocumentRef;
 import org.hat.genaishield.core.domain.ForgedInputException;
 import org.hat.genaishield.core.domain.SafeIdentifier;
 import org.hat.genaishield.core.detection.ThreatSignal;
+import org.hat.genaishield.core.policy.DocumentClassifier;
 import org.hat.genaishield.core.policy.DocumentPoisonInspector;
 import org.hat.genaishield.core.policy.TextNormalizer;
 import org.hat.genaishield.core.ports.in.IngestDocumentUseCase;
@@ -36,6 +37,10 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
     private final TextSplitterPort.SplitConfig splitConfig;
     private final boolean rejectPoisonedDocuments;
     private final org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicy;
+    private final boolean autoClassify;
+
+    /** Role assigned when content forces a sensitive level but the caller named no readers. */
+    private static final String AUTO_SENSITIVE_ROLE = "OPS";
 
     public DefaultIngestService(EmbeddingRouter router,
                                 TextSplitterPort splitter,
@@ -79,6 +84,24 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
                                 TextSplitterPort.SplitConfig splitConfig,
                                 boolean rejectPoisonedDocuments,
                                 org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicy) {
+        this(router, splitter, vectorStore, antivirus, auditLog, anonymizer, threats,
+                maxBytes, allowedContentTypes, splitConfig, rejectPoisonedDocuments, tenantPolicy, false);
+    }
+
+    /** Full variant: autoClassify derives classification and roles from the content, not the caller's word. */
+    public DefaultIngestService(EmbeddingRouter router,
+                                TextSplitterPort splitter,
+                                VectorStorePort vectorStore,
+                                AntivirusScannerPort antivirus,
+                                AuditLogPort auditLog,
+                                TextAnonymizerPort anonymizer,
+                                ThreatSignalPort threats,
+                                long maxBytes,
+                                Set<String> allowedContentTypes,
+                                TextSplitterPort.SplitConfig splitConfig,
+                                boolean rejectPoisonedDocuments,
+                                org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicy,
+                                boolean autoClassify) {
         this.router = Objects.requireNonNull(router, "router");
         this.splitter = Objects.requireNonNull(splitter, "splitter");
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore");
@@ -93,6 +116,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
         this.splitConfig = Objects.requireNonNullElse(splitConfig, new TextSplitterPort.SplitConfig(800, 100));
         this.rejectPoisonedDocuments = rejectPoisonedDocuments;
         this.tenantPolicy = tenantPolicy;
+        this.autoClassify = autoClassify;
     }
 
     @Override
@@ -162,6 +186,23 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
             throw new IllegalArgumentException("Document rejected: poisoning detected (" + categories + ")");
         }
 
+        // Classify on the raw text, before anonymisation strips the very signals that set the level.
+        Classification effectiveClassification = command.classification();
+        List<String> effectiveRoles = command.allowedRoles();
+        if (autoClassify) {
+            DocumentClassifier.Result classified = DocumentClassifier.classify(text);
+            effectiveClassification = DocumentClassifier.raise(command.classification(), classified.level());
+            if (DocumentClassifier.requiresRoles(effectiveClassification) && effectiveRoles.isEmpty()) {
+                // Content forces a sensitive level but the caller named no readers: lock it down, do not open it.
+                effectiveRoles = List.of(AUTO_SENSITIVE_ROLE);
+            }
+            auditLog.logEvent(actor, "ingest.classified", Map.of(
+                    "declared", command.classification().name(),
+                    "effective", effectiveClassification.name(),
+                    "categories", List.copyOf(classified.categories())
+            ));
+        }
+
         // Before chunking: both the embedding provider and the chat provider only see this version.
         text = anonymizer.anonymize(TextNormalizer.removeInvisible(text));
         if (text.isBlank()) {
@@ -188,8 +229,8 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
 
             VectorStorePort.ChunkMetadata md = new VectorStorePort.ChunkMetadata(
                     actor.identity().tenantId(),
-                    command.classification(),
-                    command.allowedRoles(),
+                    effectiveClassification,
+                    effectiveRoles,
                     attrs
             );
 
