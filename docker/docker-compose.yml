@@ -6,6 +6,10 @@ services:
       POSTGRES_DB: genaishield
       POSTGRES_USER: ${GENAISHIELD_DB_USER:-genaishield}
       POSTGRES_PASSWORD: ${GENAISHIELD_DB_PASSWORD:-genaishield}
+      # Optional: an ordinary role for the API, created at the first start of the volume by
+      # initdb/002_app_role.sh. Row-level security only binds such a role, never the superuser above.
+      GENAISHIELD_APP_DB_USER: ${GENAISHIELD_APP_DB_USER:-}
+      GENAISHIELD_APP_DB_PASSWORD: ${GENAISHIELD_APP_DB_PASSWORD:-}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:

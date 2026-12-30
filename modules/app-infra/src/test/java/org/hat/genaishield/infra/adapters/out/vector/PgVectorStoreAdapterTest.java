@@ -42,6 +42,34 @@ class PgVectorStoreAdapterTest {
     }
 
     @Test
+    void every_store_operation_runs_with_the_caller_tenant_known_to_the_database() {
+        var store = new FakeStore(List.of());
+        List<String> scopedTenants = new ArrayList<>();
+        PgVectorStoreAdapter.TenantScope scope = new PgVectorStoreAdapter.TenantScope() {
+            @Override
+            public <T> T run(String tenantId, java.util.function.Supplier<T> work) {
+                scopedTenants.add(tenantId);
+                return work.get();
+            }
+        };
+        var adapter = new PgVectorStoreAdapter(store, (s, d) -> { }, scope);
+        var md = new ChunkMetadata("tenant-a", Classification.INTERNAL, List.of("USER"), Map.of());
+        adapter.upsert(actor, List.of(new EmbeddedChunk(new DocumentRef("d1"), "c1", "t", new float[0], md)));
+        adapter.search(actor, new VectorQuery("q", new float[0], 6, null));
+
+        assertEquals(List.of("tenant-a", "tenant-a"), scopedTenants);
+        assertEquals(1, store.added.size());
+    }
+
+    @Test
+    void the_policy_table_name_must_be_a_plain_identifier() {
+        assertThrows(IllegalArgumentException.class, () -> new TenantRowSecurity(
+                new org.springframework.jdbc.core.JdbcTemplate(),
+                new org.springframework.transaction.support.TransactionTemplate(),
+                "vector_store; drop table x"));
+    }
+
+    @Test
     void rows_the_caller_may_not_read_are_dropped_even_if_the_database_returns_them() {
         var store = new FakeStore(List.of(
                 row("tenant-b", "d1", List.of("*"), "INTERNAL"),         // wrong tenant

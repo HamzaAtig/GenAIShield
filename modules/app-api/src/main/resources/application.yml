@@ -70,6 +70,11 @@ genaishield:
     # development database password. Set this to true only on an isolated network where the
     # issuer cannot be https (a lab, for example). It never excuses the default password.
     allow-insecure-issuer: ${GENAISHIELD_ALLOW_INSECURE_ISSUER:false}
+  isolation:
+    # The database enforces the tenant boundary too (row-level security on the vector table), but
+    # only for an ordinary database role. true refuses to start when the API connects as a
+    # superuser, where the policy does nothing. See docs/getting-started.md, "Database role".
+    require-rls: ${GENAISHIELD_REQUIRE_RLS:false}
   tenants:
     # Comma-separated tenants this deployment serves. Empty accepts every tenant the issuer signs,
     # which is fine on a development machine only. A token for any other tenant is refused.

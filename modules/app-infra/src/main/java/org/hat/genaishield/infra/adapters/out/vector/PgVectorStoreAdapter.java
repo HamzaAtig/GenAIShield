@@ -24,12 +24,34 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
      */
     static final String ANY_ROLE = "*";
 
+    /**
+     * Runs a store operation with the tenant made known to the database, so that the database can
+     * enforce the tenant boundary itself (row-level security), under the filter built here.
+     */
+    public interface TenantScope {
+        <T> T run(String tenantId, java.util.function.Supplier<T> work);
+    }
+
+    /** No database-side scope: the application filter is the only boundary. */
+    static final TenantScope UNSCOPED = new TenantScope() {
+        @Override
+        public <T> T run(String tenantId, java.util.function.Supplier<T> work) {
+            return work.get();
+        }
+    };
+
     private final VectorStore vectorStore;
     private final ThreatSignalPort threats;
+    private final TenantScope scope;
 
     public PgVectorStoreAdapter(VectorStore vectorStore, ThreatSignalPort threats) {
+        this(vectorStore, threats, UNSCOPED);
+    }
+
+    public PgVectorStoreAdapter(VectorStore vectorStore, ThreatSignalPort threats, TenantScope scope) {
         this.vectorStore = vectorStore;
         this.threats = threats;
+        this.scope = scope == null ? UNSCOPED : scope;
     }
 
     @Override
@@ -51,7 +73,10 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
             // content = chunk text ; metadata = filters + citations
             docs.add(new Document(c.text(), md));
         }
-        vectorStore.add(docs);
+        scope.run(SafeIdentifier.require(actor.identity().tenantId(), "tenantId"), () -> {
+            vectorStore.add(docs);
+            return null;
+        });
     }
 
     @Override
@@ -63,7 +88,9 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
                 .filterExpression(filterFor(actor, query))
                 .build();
 
-        return vectorStore.similaritySearch(req).stream()
+        List<Document> rows = scope.run(SafeIdentifier.require(actor.identity().tenantId(), "tenantId"),
+                () -> vectorStore.similaritySearch(req));
+        return rows.stream()
                 // Second check on what the database really returned
                 .filter(d -> {
                     if (isVisible(actor, d.getMetadata())) return true;

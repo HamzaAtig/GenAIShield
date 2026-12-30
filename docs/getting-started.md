@@ -124,6 +124,14 @@ a token issuer that is not `https`, or the default database password. Set `AUTH_
 `GENAISHIELD_DB_PASSWORD` first. The local Keycloak and its realm (users with passwords written in this
 repository) are for this machine only: use your own identity provider anywhere else.
 
+### Database role
+
+PostgreSQL enforces the tenant boundary too, with a row-level security policy on the vector table. It never
+applies a policy to a superuser, and the default database user is one. To make it effective, set
+`GENAISHIELD_APP_DB_USER` and `GENAISHIELD_APP_DB_PASSWORD` in `docker/.env` before the data volume is first
+created. Then start the API with `GENAISHIELD_DB_USER` and `GENAISHIELD_DB_PASSWORD` set to those two values,
+and with `GENAISHIELD_REQUIRE_RLS=true`. The API logs at start whether the policy is enforced.
+
 ## 7) Smoke tests
 
 Get a token first. The password is in `docker/keycloak/genaishield-realm.json`, details in `docs/authentication.md`.
