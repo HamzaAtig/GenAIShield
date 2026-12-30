@@ -32,7 +32,8 @@ SSH_PORT=2222
 die() { echo "$*" >&2; exit 1; }
 running() { [ -s "$VM/pid" ] && kill -0 "$(cat "$VM/pid")" 2>/dev/null; }
 SSH_OPTS=(-i "$VM/id" -o "UserKnownHostsFile=\"$VM/known_hosts\"" -o StrictHostKeyChecking=accept-new
-          -o IdentitiesOnly=yes -o IdentityAgent=none -o ForwardAgent=no -o LogLevel=ERROR -o ConnectTimeout=5)
+          -o IdentitiesOnly=yes -o IdentityAgent=none -o ForwardAgent=no -o LogLevel=ERROR -o ConnectTimeout=5
+          -o ServerAliveInterval=15 -o ServerAliveCountMax=8)  # a dead session fails, it never hangs
 guest() { ssh "${SSH_OPTS[@]}" -p $SSH_PORT lab@127.0.0.1 "$@"; }
 
 boot() { # boot <disk> <network options>
@@ -55,6 +56,14 @@ boot() { # boot <disk> <network options>
     sleep 2
   done
   die "The machine does not answer. See $VM/console.log"
+}
+
+# The inner firewall only lets established connections answer this Mac. A session opened while
+# Docker still sets up the network is not tracked, so the firewall would cut it: the build would
+# die in silence. Wait for Docker, then every later session is tracked from its first packet.
+docker_ready() {
+  guest 'for i in $(seq 1 60); do systemctl is-active --quiet docker && exit 0; sleep 1; done; exit 1' \
+    || die "Docker does not start in the machine. See $VM/console.log"
 }
 
 stop() {
@@ -112,6 +121,7 @@ prepare() {
   [[ "$(git -C "$artex" rev-parse HEAD)" == "$ARTEX_COMMIT"* ]] || die "ARTEX is not at the reviewed commit $ARTEX_COMMIT"
   rm -f "$VM/prepared"
   boot "$VM/base.qcow2" ""
+  docker_ready
   # Files go in through ssh, from git: no local file, no secret, no history.
   git -C "$REPO" archive --prefix=genaishield/ HEAD | guest tar -x -C /lab
   git -C "$artex" archive --prefix=artex/ HEAD | guest tar -x -C /lab
@@ -125,6 +135,7 @@ prepare() {
 boot_closed() { # boot_closed <disk>
   # restrict=on: QEMU drops everything but ssh from this Mac and the one exit to the model.
   boot "$1" "$EXIT_OPT"
+  docker_ready
 
   # A real service on the Mac, so that "closed" means refused and not absent.
   mkdir -p "$VM/empty"
