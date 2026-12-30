@@ -11,6 +11,7 @@ import org.hat.genaishield.infra.adapters.embedding.MistralEmbeddingAdapter;
 import org.hat.genaishield.infra.adapters.embedding.OllamaEmbeddingAdapter;
 import org.hat.genaishield.infra.adapters.out.chat.MistralGenerationAdapter;
 import org.hat.genaishield.infra.adapters.out.chat.OllamaGenerationAdapter;
+import org.hat.genaishield.infra.adapters.out.ClamAvScannerAdapter;
 import org.hat.genaishield.infra.adapters.out.JsonAuditLogAdapter;
 import org.hat.genaishield.infra.adapters.out.NoopAntivirusScannerAdapter;
 import org.hat.genaishield.infra.adapters.out.SimpleTextSplitterAdapter;
@@ -23,6 +24,7 @@ import org.springframework.ai.mistralai.MistralAiEmbeddingModel;
 import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.OllamaEmbeddingModel;
 import org.springframework.core.env.Environment;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,7 +57,17 @@ public class CoreWiringConfig {
     }
 
     @Bean
-    AntivirusScannerPort antivirusScannerPort() {
+    AntivirusScannerPort antivirusScannerPort(
+            @Value("${genaishield.antivirus.provider:noop}") String provider,
+            @Value("${genaishield.antivirus.host:127.0.0.1}") String host,
+            @Value("${genaishield.antivirus.port:3310}") int port,
+            @Value("${genaishield.antivirus.timeout-ms:5000}") int timeoutMs,
+            @Value("${genaishield.antivirus.max-bytes:26214400}") long maxBytes) {
+        if ("clamav".equalsIgnoreCase(provider)) {
+            LOG.info("Antivirus: ClamAV (clamd) at {}:{}", host, port);
+            return new ClamAvScannerAdapter(host, port, timeoutMs, maxBytes);
+        }
+        LOG.info("Antivirus: no-op scanner (set genaishield.antivirus.provider=clamav to enable ClamAV)");
         return new NoopAntivirusScannerAdapter();
     }
 
