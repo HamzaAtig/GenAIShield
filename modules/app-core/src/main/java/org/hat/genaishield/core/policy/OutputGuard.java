@@ -13,8 +13,6 @@ public final class OutputGuard {
     // Tags that make a browser or a chat client load a remote address without any click.
     private static final Pattern ACTIVE_TAG = Pattern.compile(
             "(?i)<(?=\\s*/?\\s*(?:img|image|picture|source|iframe|frame|script|style|link|meta|base|object|embed|video|audio|svg|form)\\b)");
-    private static final Pattern SECRET = Pattern.compile(
-            "(?i)\\b((?:api[_-]?key|password|secret|access[_-]?token)\\s*[:=]\\s*|bearer\\s+(?=\\S{16,}))(\\S+)");
 
     private OutputGuard() {
     }
@@ -35,10 +33,10 @@ public final class OutputGuard {
         out = ACTIVE_TAG.matcher(out).replaceAll("&lt;");
         if (!out.equals(clean)) reasons.add("Remote content neutralized");
 
-        String redacted = SECRET.matcher(out).replaceAll("$1[REDACTED]");
-        if (!redacted.equals(out)) reasons.add("Secret redacted");
+        SensitiveDataRedactor.Redaction dlp = SensitiveDataRedactor.redact(out);
+        if (dlp.changed()) reasons.add("Sensitive data redacted: " + String.join(", ", dlp.categories()));
 
-        return new Result(false, redacted, List.copyOf(reasons));
+        return new Result(false, dlp.text(), List.copyOf(reasons));
     }
 
     private static boolean leaksSystemPrompt(String answer, String systemPrompt) {

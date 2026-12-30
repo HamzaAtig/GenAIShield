@@ -31,6 +31,15 @@ class OutputGuardTest {
     }
 
     @Test
+    void redacts_pii_in_the_answer() {
+        var r = OutputGuard.check("Reach her at jane@corp.example or card 4111 1111 1111 1111.", SYSTEM, NONCE);
+        assertFalse(r.blocked());
+        assertFalse(r.text().contains("jane@corp.example"));
+        assertFalse(r.text().contains("4111"));
+        assertTrue(r.reasons().stream().anyMatch(s -> s.contains("Sensitive data redacted")));
+    }
+
+    @Test
     void leaves_an_ordinary_answer_unchanged() {
         String answer = "Use List<String> here. The bearer of the card pays 10 euros [doc=1].";
         var r = OutputGuard.check(answer, SYSTEM, NONCE);

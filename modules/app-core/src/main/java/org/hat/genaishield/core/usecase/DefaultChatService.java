@@ -6,6 +6,7 @@ import org.hat.genaishield.core.detection.ThreatSignal;
 import org.hat.genaishield.core.ports.in.ChatUseCase;
 import org.hat.genaishield.core.policy.OutputGuard;
 import org.hat.genaishield.core.policy.PromptInjectionRule;
+import org.hat.genaishield.core.policy.SensitiveDataRedactor;
 import org.hat.genaishield.core.policy.TextNormalizer;
 import org.hat.genaishield.core.policy.UntrustedContent;
 import org.hat.genaishield.core.ports.out.*;
@@ -77,9 +78,16 @@ public final class DefaultChatService implements ChatUseCase {
         }
 
         String nonce = UntrustedContent.newNonce();
+        Set<String> contextDlp = new LinkedHashSet<>();
         String context = effectiveChunks.stream()
-                .map(sc -> formatEvidence(nonce, sc))
+                .map(sc -> formatEvidence(nonce, sc, contextDlp))
                 .collect(Collectors.joining("\n\n"));
+        if (!contextDlp.isEmpty()) {
+            auditLog.logEvent(actor, "chat.context_dlp", Map.of(
+                    "sessionId", command.sessionId(),
+                    "categories", List.copyOf(contextDlp)
+            ));
+        }
 
         Map<String, Object> vars = new HashMap<>();
         vars.put("question", command.question());
@@ -120,10 +128,12 @@ public final class DefaultChatService implements ChatUseCase {
         return new ChatResult(checked.text(), citations);
     }
 
-    private static String formatEvidence(String nonce, VectorStorePort.ScoredChunk sc) {
+    private static String formatEvidence(String nonce, VectorStorePort.ScoredChunk sc, Set<String> dlpCategories) {
         var c = sc.chunk();
+        SensitiveDataRedactor.Redaction red = SensitiveDataRedactor.redact(c.text());
+        dlpCategories.addAll(red.categories());
         return "[doc=%s chunk=%s score=%.4f]\n%s".formatted(
-                c.document().id(), c.chunkId(), sc.score(), UntrustedContent.frame(nonce, c.text()));
+                c.document().id(), c.chunkId(), sc.score(), UntrustedContent.frame(nonce, red.text()));
     }
 
     private static List<VectorStorePort.ScoredChunk> sanitizeRetrieved(
