@@ -19,7 +19,9 @@ spring:
       mode: never
   ai:
     mistralai:
-      api-key: ${MISTRAL_API_KEY:}
+      # A non-blank placeholder so the app starts for a local, Ollama-only deployment without a real
+      # key. The key is only used when a Mistral model is actually called; set a real one to use Mistral.
+      api-key: ${MISTRAL_API_KEY:not-set}
       chat:
         enabled: ${MISTRAL_CHAT_ENABLED:true}
         options:

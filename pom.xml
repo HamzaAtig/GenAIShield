@@ -72,6 +72,9 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <configuration>
                         <useModulePath>false</useModulePath>
+                        <!-- Force IPv4: some CI and VM networks reset IPv6 loopback sockets, which
+                             flakes the local fake-server tests (e.g. ClamAV). -->
+                        <argLine>-Djava.net.preferIPv4Stack=true</argLine>
                     </configuration>
                 </plugin>
 
@@ -80,6 +83,7 @@
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <configuration>
                         <useModulePath>false</useModulePath>
+                        <argLine>-Djava.net.preferIPv4Stack=true</argLine>
                     </configuration>
                 </plugin>
             </plugins>
