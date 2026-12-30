@@ -172,6 +172,7 @@ public class CoreWiringConfig {
                             PromptTemplatePort promptTemplatePort,
                             AuditLogPort auditLogPort,
                             ThreatSignalPort threatSignalPort,
+                            org.hat.genaishield.core.ports.out.CanaryRegistry canaryRegistry,
                             @Value("${genaishield.grounding.mode:FLAG}") String groundingMode,
                             @Value("${genaishield.grounding.min-coverage:0.3}") double minCoverage) {
         org.hat.genaishield.core.policy.GroundingPolicy.Mode mode;
@@ -183,7 +184,7 @@ public class CoreWiringConfig {
         }
         return new org.hat.genaishield.core.usecase.DefaultChatService(
                 router, vectorStorePort, securityPolicy, promptTemplatePort, auditLogPort, threatSignalPort,
-                new org.hat.genaishield.core.policy.GroundingPolicy(mode, minCoverage));
+                new org.hat.genaishield.core.policy.GroundingPolicy(mode, minCoverage), canaryRegistry);
     }
 
     @Bean

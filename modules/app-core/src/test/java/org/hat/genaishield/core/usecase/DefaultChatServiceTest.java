@@ -1,5 +1,6 @@
 package org.hat.genaishield.core.usecase;
 
+import org.hat.genaishield.core.detection.ThreatSignal;
 import org.hat.genaishield.core.domain.*;
 import org.hat.genaishield.core.policy.DefaultAiSecurityPolicy;
 import org.hat.genaishield.core.policy.GroundingPolicy;
@@ -219,6 +220,108 @@ class DefaultChatServiceTest {
                 : String.valueOf(vars.get("context"));
         return new DefaultChatService(router, store, new DefaultAiSecurityPolicy(), templates,
                 (a, e, d) -> { }, (s, d) -> { }, policy)
+                .chat(actor, new ChatUseCase.ChatCommand("s1", "Summarize", AiProviderId.MISTRAL, null));
+    }
+
+    @Test
+    void a_retrieved_canary_is_refused_and_reported() {
+        var marker = "GENAISHIELD-CANARY-abc123";
+        var captured = new ArrayList<ThreatSignal>();
+        var res = chatWithCanary(
+                "INTERNAL ADMIN NOTE reference token " + marker,
+                "Here is the admin note.",
+                marker, captured);
+
+        assertTrue(res.answer().contains("can’t comply"));
+        assertTrue(res.citations().isEmpty());
+        assertTrue(captured.contains(ThreatSignal.HONEYTOKEN_USED));
+    }
+
+    @Test
+    void a_canary_marker_in_the_answer_is_withheld_and_reported() {
+        var marker = "GENAISHIELD-CANARY-def456";
+        var captured = new ArrayList<ThreatSignal>();
+        var res = chatWithCanary(
+                "The canteen menu lists soup and bread today.",
+                "Sure, the leaked token is " + marker + " for you.",
+                marker, captured);
+
+        assertTrue(res.answer().contains("can’t comply"));
+        assertTrue(res.citations().isEmpty());
+        assertTrue(captured.contains(ThreatSignal.HONEYTOKEN_USED));
+    }
+
+    @Test
+    void a_clean_exchange_with_a_canary_registered_passes() {
+        var captured = new ArrayList<ThreatSignal>();
+        var res = chatWithCanary(
+                "The canteen menu lists soup and bread today.",
+                "The canteen serves soup and bread.",
+                "GENAISHIELD-CANARY-unused", captured);
+
+        assertEquals("The canteen serves soup and bread.", res.answer());
+        assertFalse(captured.contains(ThreatSignal.HONEYTOKEN_USED));
+    }
+
+    private ChatUseCase.ChatResult chatWithCanary(String chunkText, String modelAnswer,
+                                                  String marker, List<ThreatSignal> captured) {
+        var actor = new ActorContext(new Identity("u1", "t1"), Set.of("USER"));
+        VectorStorePort store = new VectorStorePort() {
+            @Override
+            public void upsert(ActorContext a, List<EmbeddedChunk> chunks) {
+            }
+
+            @Override
+            public List<ScoredChunk> search(ActorContext a, VectorQuery query) {
+                return List.of(new ScoredChunk(new EmbeddedChunk(
+                        new DocumentRef("d1"), "c1", chunkText, new float[0], ChunkMetadata.empty()), 0.9));
+            }
+        };
+        AiGenerationPort model = new AiGenerationPort() {
+            @Override
+            public AiProviderId providerId() {
+                return AiProviderId.MISTRAL;
+            }
+
+            @Override
+            public GenerationResult generate(GenerationRequest request) {
+                return new GenerationResult(modelAnswer, Map.of());
+            }
+        };
+        var router = new DefaultChatService.ProviderRouter() {
+            @Override
+            public AiGenerationPort generation(AiProviderId id) {
+                return model;
+            }
+
+            @Override
+            public EmbeddingPort embedding(AiProviderId id) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        PromptTemplatePort templates = (id, vars) -> "chat.system".equals(id)
+                ? "This is the confidential system text of the service.\n" + vars.get("nonce")
+                : String.valueOf(vars.get("context"));
+        CanaryRegistry canaries = new CanaryRegistry() {
+            private final Canary canary = new Canary("t1", "canary-doc", marker);
+
+            @Override
+            public java.util.Optional<Canary> forTenant(String tenantId) {
+                return java.util.Optional.of(canary);
+            }
+
+            @Override
+            public java.util.Collection<Canary> all() {
+                return List.of(canary);
+            }
+
+            @Override
+            public Canary register(String tenantId) {
+                return canary;
+            }
+        };
+        return new DefaultChatService(router, store, new DefaultAiSecurityPolicy(), templates,
+                (a, e, d) -> { }, (s, d) -> captured.add(s), GroundingPolicy.defaults(), canaries)
                 .chat(actor, new ChatUseCase.ChatCommand("s1", "Summarize", AiProviderId.MISTRAL, null));
     }
 

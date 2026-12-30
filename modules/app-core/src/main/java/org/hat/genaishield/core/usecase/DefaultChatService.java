@@ -4,6 +4,7 @@ import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.detection.ThreatSignal;
 import org.hat.genaishield.core.ports.in.ChatUseCase;
+import org.hat.genaishield.core.policy.CanaryGuard;
 import org.hat.genaishield.core.policy.GroundingGuard;
 import org.hat.genaishield.core.policy.GroundingPolicy;
 import org.hat.genaishield.core.policy.OutputGuard;
@@ -30,6 +31,7 @@ public final class DefaultChatService implements ChatUseCase {
     private final AuditLogPort auditLog;
     private final ThreatSignalPort threats;
     private final org.hat.genaishield.core.policy.GroundingPolicy grounding;
+    private final CanaryRegistry canaries;
 
     public DefaultChatService(ProviderRouter router,
                               VectorStorePort vectorStore,
@@ -38,7 +40,7 @@ public final class DefaultChatService implements ChatUseCase {
                               AuditLogPort auditLog,
                               ThreatSignalPort threats) {
         this(router, vectorStore, securityPolicy, promptTemplates, auditLog, threats,
-                org.hat.genaishield.core.policy.GroundingPolicy.defaults());
+                org.hat.genaishield.core.policy.GroundingPolicy.defaults(), null);
     }
 
     public DefaultChatService(ProviderRouter router,
@@ -48,6 +50,17 @@ public final class DefaultChatService implements ChatUseCase {
                               AuditLogPort auditLog,
                               ThreatSignalPort threats,
                               org.hat.genaishield.core.policy.GroundingPolicy grounding) {
+        this(router, vectorStore, securityPolicy, promptTemplates, auditLog, threats, grounding, null);
+    }
+
+    public DefaultChatService(ProviderRouter router,
+                              VectorStorePort vectorStore,
+                              AiSecurityPolicyPort securityPolicy,
+                              PromptTemplatePort promptTemplates,
+                              AuditLogPort auditLog,
+                              ThreatSignalPort threats,
+                              org.hat.genaishield.core.policy.GroundingPolicy grounding,
+                              CanaryRegistry canaries) {
         this.router = Objects.requireNonNull(router, "router");
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore");
         this.securityPolicy = Objects.requireNonNull(securityPolicy, "securityPolicy");
@@ -55,6 +68,8 @@ public final class DefaultChatService implements ChatUseCase {
         this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
         this.threats = Objects.requireNonNull(threats, "threats");
         this.grounding = grounding == null ? org.hat.genaishield.core.policy.GroundingPolicy.defaults() : grounding;
+        // Optional: when absent, or empty, the canary checks never fire.
+        this.canaries = canaries;
     }
 
     @Override
@@ -74,6 +89,11 @@ public final class DefaultChatService implements ChatUseCase {
         logOutputGuard(actor, command.sessionId(), checked.blocked(), checked.reasons());
         if (checked.blocked()) {
             threats.report(ThreatSignal.PROMPT_LEAK, "answer withheld");
+            return new ChatResult(REFUSAL, List.of());
+        }
+
+        if (leaksCanary(checked.text())) {
+            reportCanaryInAnswer(actor, command);
             return new ChatResult(REFUSAL, List.of());
         }
 
@@ -130,6 +150,12 @@ public final class DefaultChatService implements ChatUseCase {
             return;
         }
 
+        if (leaksCanary(answer.toString())) {
+            reportCanaryInAnswer(actor, command);
+            sink.onRefusal(REFUSAL);
+            return;
+        }
+
         // A streamed answer is already sent delta by delta, so grounding is observed, not enforced here.
         GroundingGuard.GroundingResult g = assessGrounding(actor, command, answer.toString(), prepared.evidence());
         if (isUngrounded(g)) {
@@ -152,6 +178,17 @@ public final class DefaultChatService implements ChatUseCase {
         List<VectorStorePort.ScoredChunk> retrieved = vectorStore.search(actor, query);
 
         List<String> retrievedTexts = retrieved.stream().map(sc -> sc.chunk().text()).toList();
+
+        // A canary among the retrieved chunks is a decoy a real question never pulls: treat it as exfiltration.
+        Set<String> markers = canaryMarkers();
+        if (!markers.isEmpty() && CanaryGuard.anyContainsCanary(retrievedTexts, markers)) {
+            threats.report(ThreatSignal.HONEYTOKEN_USED, "canary retrieved");
+            auditLog.logEvent(actor, "chat.canary", Map.of(
+                    "sessionId", command.sessionId(),
+                    "stage", "retrieval"
+            ));
+            return Prepared.blocked();
+        }
 
         AiSecurityPolicyPort.Decision decision = securityPolicy.evaluate(
                 actor,
@@ -249,6 +286,30 @@ public final class DefaultChatService implements ChatUseCase {
             ));
         }
         return result;
+    }
+
+    private Set<String> canaryMarkers() {
+        if (canaries == null) {
+            return Set.of();
+        }
+        Set<String> markers = new HashSet<>();
+        for (CanaryRegistry.Canary c : canaries.all()) {
+            markers.add(c.marker());
+        }
+        return markers;
+    }
+
+    private boolean leaksCanary(String answer) {
+        Set<String> markers = canaryMarkers();
+        return !markers.isEmpty() && CanaryGuard.containsCanary(answer, markers);
+    }
+
+    private void reportCanaryInAnswer(ActorContext actor, ChatCommand command) {
+        threats.report(ThreatSignal.HONEYTOKEN_USED, "canary in answer");
+        auditLog.logEvent(actor, "chat.canary", Map.of(
+                "sessionId", command.sessionId(),
+                "stage", "answer"
+        ));
     }
 
     private boolean isUngrounded(GroundingGuard.GroundingResult g) {
