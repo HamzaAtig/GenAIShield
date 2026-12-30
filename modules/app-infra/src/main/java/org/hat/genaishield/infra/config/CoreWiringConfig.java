@@ -42,8 +42,8 @@ public class CoreWiringConfig {
     private static final Logger LOG = LoggerFactory.getLogger(CoreWiringConfig.class);
 
     @Bean
-    AiSecurityPolicyPort aiSecurityPolicyPort() {
-        return new DefaultAiSecurityPolicy();
+    AiSecurityPolicyPort aiSecurityPolicyPort(org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicyRegistry) {
+        return new DefaultAiSecurityPolicy(tenantPolicyRegistry);
     }
 
     @Bean
@@ -194,6 +194,7 @@ public class CoreWiringConfig {
                                                 AuditLogPort auditLogPort,
                                                 TextAnonymizerPort textAnonymizerPort,
                                                 ThreatSignalPort threatSignalPort,
+                                                org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicyRegistry,
                                                 @Value("${genaishield.ingest.reject-poisoned:false}") boolean rejectPoisoned) {
         return new DefaultIngestService(
                 router,
@@ -206,7 +207,8 @@ public class CoreWiringConfig {
                 10 * 1024 * 1024,
                 Set.of("text/plain", "text/markdown", "application/json"),
                 new TextSplitterPort.SplitConfig(800, 100),
-                rejectPoisoned
+                rejectPoisoned,
+                tenantPolicyRegistry
         );
     }
 

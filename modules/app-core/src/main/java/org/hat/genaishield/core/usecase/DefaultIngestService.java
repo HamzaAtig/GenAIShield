@@ -35,6 +35,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
     private final Set<String> allowedContentTypes;
     private final TextSplitterPort.SplitConfig splitConfig;
     private final boolean rejectPoisonedDocuments;
+    private final org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicy;
 
     public DefaultIngestService(EmbeddingRouter router,
                                 TextSplitterPort splitter,
@@ -61,6 +62,23 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
                                 Set<String> allowedContentTypes,
                                 TextSplitterPort.SplitConfig splitConfig,
                                 boolean rejectPoisonedDocuments) {
+        this(router, splitter, vectorStore, antivirus, auditLog, anonymizer, threats,
+                maxBytes, allowedContentTypes, splitConfig, rejectPoisonedDocuments, null);
+    }
+
+    /** Full variant: the registry, when present, decides per tenant whether to reject poisoned documents. */
+    public DefaultIngestService(EmbeddingRouter router,
+                                TextSplitterPort splitter,
+                                VectorStorePort vectorStore,
+                                AntivirusScannerPort antivirus,
+                                AuditLogPort auditLog,
+                                TextAnonymizerPort anonymizer,
+                                ThreatSignalPort threats,
+                                long maxBytes,
+                                Set<String> allowedContentTypes,
+                                TextSplitterPort.SplitConfig splitConfig,
+                                boolean rejectPoisonedDocuments,
+                                org.hat.genaishield.core.ports.out.TenantPolicyRegistry tenantPolicy) {
         this.router = Objects.requireNonNull(router, "router");
         this.splitter = Objects.requireNonNull(splitter, "splitter");
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore");
@@ -74,6 +92,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
                 : allowedContentTypes);
         this.splitConfig = Objects.requireNonNullElse(splitConfig, new TextSplitterPort.SplitConfig(800, 100));
         this.rejectPoisonedDocuments = rejectPoisonedDocuments;
+        this.tenantPolicy = tenantPolicy;
     }
 
     @Override
@@ -128,7 +147,10 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
         // before anonymisation strips them. The chat path re-checks chunks at query time; this catches the document
         // as it arrives, so a poisoned file need not wait to be read to be noticed.
         Set<String> poison = DocumentPoisonInspector.inspect(text);
-        if (!poison.isEmpty() && rejectPoisonedDocuments) {
+        boolean reject = tenantPolicy != null
+                ? tenantPolicy.effective(actor.identity().tenantId()).rejectPoisonedDocuments()
+                : rejectPoisonedDocuments;
+        if (!poison.isEmpty() && reject) {
             String categories = String.join(",", poison);
             threats.report(ThreatSignal.POISONED_DOCUMENT, "categories=" + categories);
             auditLog.logEvent(actor, "ingest.rejected", Map.of(
