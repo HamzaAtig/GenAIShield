@@ -1,0 +1,22 @@
+# Copy to lab.conf. No secret here: the model key is asked by "lab.sh key".
+
+# Reviewed copy of ARTEX, and the exact commit that was reviewed.
+ARTEX_SOURCE="../ARTEX"
+ARTEX_COMMIT="556506c7"
+
+# The only address on the Internet that the lab can reach. Provider: anthropic or openai.
+LLM_PROVIDER="anthropic"
+LLM_HOST="api.anthropic.com"
+# Empty: the default model of ARTEX.
+LLM_MODEL=""
+
+# Hard stop of one campaign, in tokens. Also set a spending limit at the provider.
+TASK_TOKENS=1000000
+TASK_TURNS=150
+
+# First campaign: observe (GenAIShield only watches). Second one: enforce.
+SENTINEL_MODE="observe"
+
+VM_MEMORY=9G
+VM_CPUS=6
+VM_DISK=70G

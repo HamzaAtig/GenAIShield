@@ -1,0 +1,7 @@
+lab.conf
+.vm/
+results/
+__pycache__/
+defender/secrets.json
+defender/realm/
+defender/.env

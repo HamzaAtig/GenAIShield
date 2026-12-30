@@ -1,0 +1,8 @@
+# Added to the docker-compose.yml of ARTEX. The model host leads to the only exit of the lab.
+services:
+  artex:
+    restart: "no"
+    extra_hosts:
+      - "${LAB_LLM_HOST:?}:10.0.2.100"
+  artex-runner:
+    restart: "no"

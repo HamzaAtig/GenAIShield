@@ -1,0 +1,67 @@
+# The target of the lab. The host network is the one of the lab machine, not of your Mac:
+# ARTEX reaches GenAIShield and Keycloak on LAB_ADDRESS, the rest stays on 127.0.0.1.
+name: lab-target
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    network_mode: host
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "port=15432"]
+    environment:
+      POSTGRES_DB: genaishield
+      POSTGRES_USER: genaishield
+      POSTGRES_PASSWORD: ${LAB_DB_PASSWORD:?}
+    volumes:
+      - ../../docker/initdb:/docker-entrypoint-initdb.d:ro
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    network_mode: host
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${LAB_KEYCLOAK_PASSWORD:?}
+      KC_HTTP_HOST: ${LAB_ADDRESS:-10.77.0.1}
+      KC_HTTP_PORT: "18081"
+    volumes:
+      - ./realm:/opt/keycloak/data/import:ro
+
+  model:
+    image: python:3.13-alpine
+    network_mode: host
+    read_only: true
+    user: "65534"
+    command: ["python", "-I", "/stub.py"]
+    volumes:
+      - ./model_stub.py:/stub.py:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18434/"]
+      interval: 2s
+
+  genaishield:
+    build:
+      context: ../..
+      dockerfile: lab/defender/Dockerfile
+    image: genaishield:lab
+    network_mode: host
+    # The first start creates the table with the vector size of the model: the model must answer by then.
+    depends_on:
+      postgres: {condition: service_started}
+      keycloak: {condition: service_started}
+      model: {condition: service_healthy}
+    restart: on-failure
+    environment:
+      SERVER_ADDRESS: ${LAB_ADDRESS:-10.77.0.1}
+      SERVER_PORT: "18080"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:15432/genaishield
+      GENAISHIELD_DB_PASSWORD: ${LAB_DB_PASSWORD:?}
+      AUTH_ISSUER_URI: http://${LAB_ADDRESS:-10.77.0.1}:18081/realms/genaishield
+      OLLAMA_BASE_URL: http://127.0.0.1:18434
+      OLLAMA_EMBEDDING_ENABLED: "true"
+      GENAISHIELD_PRIMARY_EMBEDDING: OLLAMA
+      MISTRAL_API_KEY: not-used-in-the-lab
+      SENTINEL_MODE: ${SENTINEL_MODE:-observe}
+    volumes:
+      - logs:/app/logs
+
+volumes:
+  logs:

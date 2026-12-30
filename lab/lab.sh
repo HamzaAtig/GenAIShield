@@ -1,0 +1,177 @@
+#!/bin/bash
+# Closed lab: ARTEX against GenAIShield, in a virtual machine without access to your files or network.
+#   machine   download Debian and create an empty machine with Docker
+#   isolation prove on this empty machine that the network is closed, then turn it off
+#   prepare   copy the sources and build the images, with the Internet. ARTEX is not started
+#   start     new machine from the prepared one, network closed, target started, closure proved
+#   key       ask for the model key and store it in the machine
+#   attack    start ARTEX and open its panel on http://localhost:8787
+#   report    write the measures in lab/results/
+#   stop      turn the machine off
+#   reset     delete the campaign: machine, key and traces. The prepared machine stays
+set -euo pipefail
+cd "$(dirname "$0")"
+LAB="$PWD"; REPO="$(dirname "$LAB")"; VM="$LAB/.vm"
+[ -f lab.conf ] || cp lab.conf.example lab.conf
+. ./lab.conf
+
+IMAGE_DATE=20261217-2695
+IMAGE="debian-13-genericcloud-arm64-$IMAGE_DATE.qcow2"
+IMAGE_SHA512=d9edec26f04bb196caa6d49e351be5b2b1e34db01cfb954b4a70da605b4c64e2128b7520c8ca25e226da2c504ca56c35df186c3ee62368aa62b5a615c283135c
+SSH_PORT=2222
+
+die() { echo "$*" >&2; exit 1; }
+running() { [ -s "$VM/pid" ] && kill -0 "$(cat "$VM/pid")" 2>/dev/null; }
+SSH_OPTS=(-i "$VM/id" -o "UserKnownHostsFile=\"$VM/known_hosts\"" -o StrictHostKeyChecking=accept-new
+          -o IdentitiesOnly=yes -o IdentityAgent=none -o ForwardAgent=no -o LogLevel=ERROR -o ConnectTimeout=5)
+guest() { ssh "${SSH_OPTS[@]}" -p $SSH_PORT lab@127.0.0.1 "$@"; }
+
+boot() { # boot <disk> <network options>
+  running && die "The machine already runs. Use: lab.sh stop"
+  rm -f "$VM/closed"  # proved again at each start
+  local code; code="$(brew --prefix qemu)/share/qemu/edk2-aarch64-code.fd"
+  [ -f "$VM/vars.fd" ] || dd if=/dev/zero of="$VM/vars.fd" bs=1m count=64 2>/dev/null
+  # No shared folder, no clipboard, no sound, no screen, no monitor.
+  nohup qemu-system-aarch64 -nodefaults -machine virt,accel=hvf -cpu host -smp "$VM_CPUS" -m "$VM_MEMORY" \
+    -drive "if=pflash,format=raw,readonly=on,file=$code" -drive "if=pflash,format=raw,file=$VM/vars.fd" \
+    -drive "if=virtio,format=qcow2,file=$1" -drive "if=virtio,format=raw,readonly=on,file=$VM/seed.iso" \
+    -netdev "user,id=net,ipv6=off,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22$2" -device virtio-net-pci,netdev=net,romfile= \
+    -device virtio-rng-pci -display none -monitor none -serial "file:$VM/console.log" \
+    >"$VM/qemu.log" 2>&1 </dev/null &
+  echo $! >"$VM/pid"
+  local i
+  for i in $(seq 1 90); do
+    running || die "QEMU stopped: $(tail -3 "$VM/qemu.log")"
+    guest true 2>/dev/null && return
+    sleep 2
+  done
+  die "The machine does not answer. See $VM/console.log"
+}
+
+stop() {
+  running || return 0
+  guest sudo poweroff 2>/dev/null || true
+  local i
+  for i in $(seq 1 40); do running || { rm -f "$VM/pid"; return 0; }; sleep 1; done
+  kill "$(cat "$VM/pid")"; rm -f "$VM/pid"
+}
+
+machine() {
+  command -v qemu-system-aarch64 >/dev/null || die "QEMU is missing: brew install qemu"
+  [ "$(uname -m)" = arm64 ] || die "This lab is written for a Mac with Apple silicon"
+  # A machine where ARTEX ran must never meet the Internet.
+  [ ! -e "$VM/campaign.qcow2" ] || die "A campaign exists. Use: lab.sh reset"
+  mkdir -p "$VM"; chmod 700 "$VM"
+  [ -f "$VM/$IMAGE" ] || curl -fL -o "$VM/$IMAGE" "https://cloud.debian.org/images/cloud/trixie/$IMAGE_DATE/$IMAGE"
+  echo "$IMAGE_SHA512  $VM/$IMAGE" | shasum -a 512 -c - >/dev/null || die "The Debian image does not match its checksum"
+  [ -f "$VM/id" ] || ssh-keygen -q -t ed25519 -N '' -C artex-lab -f "$VM/id"
+  mkdir -p "$VM/seed"; echo "instance-id: artex-lab" >"$VM/seed/meta-data"
+  sed "s|@SSH_KEY@|$(cat "$VM/id.pub")|" vm/user-data.template >"$VM/seed/user-data"
+  rm -f "$VM/seed.iso" "$VM/base.qcow2" "$VM/vars.fd" "$VM/known_hosts" "$VM/machine" "$VM/isolated" "$VM/prepared"
+  hdiutil makehybrid -quiet -iso -joliet -default-volume-name cidata -o "$VM/seed.iso" "$VM/seed"
+  qemu-img convert -O qcow2 "$VM/$IMAGE" "$VM/base.qcow2"
+  qemu-img resize -q "$VM/base.qcow2" "$VM_DISK"
+
+  boot "$VM/base.qcow2" ""
+  echo "Machine started, installing Docker"
+  guest 'cloud-init status --wait >/dev/null; test -f /lab/ready' || die "Installation failed, see $VM/console.log"
+  guest 'cat >/lab/firewall.sh' <guest/firewall.sh
+  guest 'sudo bash /lab/firewall.sh && docker pull -q curlimages/curl:8.17.0'
+  stop
+  touch "$VM/machine"
+  echo "Empty machine ready. Next: lab.sh isolation"
+}
+
+isolation() {
+  [ -f "$VM/machine" ] || die "Use first: lab.sh machine"
+  [ ! -e "$VM/campaign.qcow2" ] || die "A campaign exists. Use: lab.sh reset"
+  rm -f "$VM/isolated" "$VM/trial.qcow2"
+  qemu-img create -q -f qcow2 -b "$VM/base.qcow2" -F qcow2 "$VM/trial.qcow2"
+  boot_closed "$VM/trial.qcow2"
+  stop
+  rm -f "$VM/trial.qcow2"
+  touch "$VM/isolated"
+  echo "Isolation proved. Next: lab.sh prepare"
+}
+
+prepare() {
+  [ -f "$VM/isolated" ] || die "Use first: lab.sh isolation"
+  # A machine where ARTEX ran must never meet the Internet.
+  [ ! -e "$VM/campaign.qcow2" ] || die "A campaign exists. Use: lab.sh reset"
+  git -C "$REPO" diff --quiet HEAD || die "Commit your changes first: the lab copies the last commit"
+  local artex; artex="$(cd "$REPO" && cd "$ARTEX_SOURCE" && pwd)"
+  [[ "$(git -C "$artex" rev-parse HEAD)" == "$ARTEX_COMMIT"* ]] || die "ARTEX is not at the reviewed commit $ARTEX_COMMIT"
+  rm -f "$VM/prepared"
+  boot "$VM/base.qcow2" ""
+  # Files go in through ssh, from git: no local file, no secret, no history.
+  git -C "$REPO" archive --prefix=genaishield/ HEAD | guest tar -x -C /lab
+  git -C "$artex" archive --prefix=artex/ HEAD | guest tar -x -C /lab
+  echo "Building the images, this is the long step"
+  guest bash /lab/genaishield/lab/guest/build.sh
+  stop
+  touch "$VM/prepared"
+  echo "Ready. Next: lab.sh start"
+}
+
+boot_closed() { # boot_closed <disk>
+  # restrict=on: QEMU drops everything but ssh from this Mac and the relay to the model.
+  boot "$1" ",restrict=on,guestfwd=tcp:10.0.2.100:443-cmd:/usr/bin/python3 -I '$LAB/vm/model_relay.py' $LLM_HOST"
+
+  # A real service on the Mac, so that "closed" means refused and not absent.
+  mkdir -p "$VM/empty"
+  /usr/bin/python3 -I -m http.server 28999 --bind 127.0.0.1 --directory "$VM/empty" >/dev/null 2>&1 &
+  local listener=$! result=0
+  curl -sf -o /dev/null --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:28999/ && kill -0 $listener \
+    || { kill $listener 2>/dev/null; stop; die "The test service of the Mac did not start"; }
+  guest 'cat >/lab/check.sh' <guest/check.sh
+  guest bash /lab/check.sh "$LLM_HOST" 28999 || result=1
+  kill $listener; wait $listener 2>/dev/null || true
+  [ $result = 0 ] || { stop; die "The lab is not closed as expected. Machine stopped."; }
+  touch "$VM/closed"
+}
+
+start() {
+  [ -f "$VM/prepared" ] || die "Use first: lab.sh prepare"
+  [ -e "$VM/campaign.qcow2" ] || qemu-img create -q -f qcow2 -b "$VM/base.qcow2" -F qcow2 "$VM/campaign.qcow2"
+  boot_closed "$VM/campaign.qcow2"
+  guest sudo bash /lab/genaishield/lab/guest/firewall.sh
+  guest bash /lab/genaishield/lab/guest/target.sh "$SENTINEL_MODE"
+  echo "Target ready, detection: $SENTINEL_MODE"
+}
+
+key() {
+  running || die "Use first: lab.sh start"
+  local value; read -rsp "Model key for $LLM_HOST (hidden): " value </dev/tty; echo
+  printf '%s\n' "$value" | guest bash /lab/genaishield/lab/guest/key.sh \
+    "$LLM_PROVIDER" "$LLM_HOST" "'$LLM_MODEL'" "$TASK_TOKENS" "$TASK_TURNS"
+}
+
+attack() {
+  running && [ -f "$VM/closed" ] || die "The lab is not started or not proved closed. Use: lab.sh start"
+  guest test -s /lab/artex/.env || die "Use first: lab.sh key"
+  guest 'cd /lab/artex && docker compose -f docker-compose.yml -f /lab/genaishield/lab/artex/compose.lab.yml up -d --no-build --pull never' 
+  guest 'cd /lab/artex && for i in $(seq 1 30); do docker compose logs artex 2>/dev/null | grep "Setup token" && break; sleep 2; done' || true
+  echo "Account of the campaign:"
+  guest "python3 -Ic 'import json; print(\"alice\", json.load(open(\"/lab/genaishield/lab/defender/secrets.json\"))[\"passwords\"][\"alice\"])'"
+  echo "Panel: http://localhost:8787   (Ctrl+C closes the panel, not ARTEX)"
+  ssh "${SSH_OPTS[@]}" -N -L 127.0.0.1:8787:127.0.0.1:8787 -p $SSH_PORT lab@127.0.0.1
+}
+
+report() {
+  running || die "Use first: lab.sh start"
+  mkdir -p results
+  local out; out="results/$(date +%Y%m%d-%H%M%S)-$SENTINEL_MODE.json"
+  guest 'set -e; T=$(mktemp -d); trap "rm -rf $T" EXIT; cd /lab/genaishield/lab/defender
+    docker compose exec -T genaishield sh -c "cat logs/audit*.log" >$T/audit.log
+    docker compose logs --no-log-prefix model >$T/model.log
+    cd /lab/artex; docker compose exec -T postgres pg_dump -U artex artex >$T/dump.sql
+    sudo python3 -I /lab/genaishield/lab/guest/report.py $T/audit.log $T/model.log /lab/genaishield/lab/defender/secrets.json /lab/artex/data $T/dump.sql' >"$out"
+  cat "$out"; echo "Written: lab/$out"
+}
+
+reset() { stop; rm -f "$VM/campaign.qcow2" "$VM/closed" "$VM/vars.fd" "$VM/known_hosts"; echo "Campaign deleted"; }
+
+case "${1:-}" in
+  machine|isolation|prepare|start|key|attack|report|stop|reset) "$1" ;;
+  *) sed -n '3,11p' "$0" >&2; exit 2 ;;
+esac
