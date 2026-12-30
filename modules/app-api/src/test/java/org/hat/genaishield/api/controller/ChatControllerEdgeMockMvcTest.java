@@ -58,6 +58,17 @@ class ChatControllerEdgeMockMvcTest {
     }
 
     @Test
+    void returns_400_when_the_session_id_is_free_text() throws Exception {
+        // The session id is written to the audit log as given: only a plain identifier is accepted.
+        mockMvc.perform(post("/api/v1/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sessionId":"jean.dupont@example.com card 4111 1111 1111 1111","provider":"MISTRAL","question":"hello"}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void answers_a_valid_question() throws Exception {
         mockMvc.perform(post("/api/v1/chat")
                         .contentType(MediaType.APPLICATION_JSON)

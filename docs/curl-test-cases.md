@@ -249,8 +249,8 @@ Expected:
 ## 12) Verify Audit Log Exists
 
 ```bash
-ls -l /Users/olfaallani/git/GenAIShield/logs/audit.log
-tail -n 20 /Users/olfaallani/git/GenAIShield/logs/audit.log
+ls -l logs/audit.log
+tail -n 20 logs/audit.log
 ```
 
 Expected:
@@ -290,7 +290,7 @@ Expected:
 Check audit log contains the same correlation ID:
 
 ```bash
-grep -n "$CORR_ID" /Users/olfaallani/git/GenAIShield/logs/audit.log | tail -n 5
+grep -n "$CORR_ID" logs/audit.log | tail -n 5
 ```
 
 Expected:

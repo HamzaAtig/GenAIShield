@@ -58,7 +58,8 @@ public class StartupDiagnosticsConfig {
         };
     }
 
-    private static boolean isSet(String value) {
-        return value != null && !value.isBlank();
+    /** application.yml falls back to "not-set" so that a local deployment starts without a key. */
+    static boolean isSet(String value) {
+        return value != null && !value.isBlank() && !"not-set".equals(value.trim());
     }
 }

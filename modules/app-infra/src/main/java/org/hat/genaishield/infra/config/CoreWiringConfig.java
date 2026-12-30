@@ -118,8 +118,7 @@ public class CoreWiringConfig {
             throw new IllegalStateException(
                     "Unknown genaishield.embedding.primary '" + configuredPrimary + "'.", e);
         }
-        String mistralApiKey = env.getProperty("spring.ai.mistralai.api-key", "");
-        boolean mistralApiKeySet = mistralApiKey != null && !mistralApiKey.isBlank();
+        boolean mistralApiKeySet = StartupDiagnosticsConfig.isSet(env.getProperty("spring.ai.mistralai.api-key", ""));
         LOG.info("Provider wiring - generation providers: {}, embedding providers: {}, primary embedding: {}, mistralApiKeySet: {}",
                 genMap.keySet(), embMap.keySet(), primaryEmbedding, mistralApiKeySet);
 

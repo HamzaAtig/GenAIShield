@@ -20,13 +20,13 @@ Three mechanisms are combined:
 ## Components
 
 - Annotation: `@Sensitive`
-  - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/java/org/hat/genaishield/api/privacy/Sensitive.java`
+  - File: `modules/app-api/src/main/java/org/hat/genaishield/api/privacy/Sensitive.java`
 - Supported types: `SensitiveType`
-  - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/java/org/hat/genaishield/api/privacy/SensitiveType.java`
+  - File: `modules/app-api/src/main/java/org/hat/genaishield/api/privacy/SensitiveType.java`
 - Supported actions: `SensitiveAction`
-  - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/java/org/hat/genaishield/api/privacy/SensitiveAction.java`
+  - File: `modules/app-api/src/main/java/org/hat/genaishield/api/privacy/SensitiveAction.java`
 - Sanitizer implementation:
-  - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/java/org/hat/genaishield/api/privacy/SensitiveDataSanitizer.java`
+  - File: `modules/app-api/src/main/java/org/hat/genaishield/api/privacy/SensitiveDataSanitizer.java`
 
 ## Where it is applied
 
@@ -34,16 +34,16 @@ Three mechanisms are combined:
   - `ChatController` sanitizes annotated fields before building `ChatCommand`.
   - sensitive fragments are replaced by request tokens (e.g. `[[GS_EMAIL_1]]`).
   - after LLM response, tokens are restored before sending API response.
-  - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/java/org/hat/genaishield/api/controller/ChatController.java`
+  - File: `modules/app-api/src/main/java/org/hat/genaishield/api/controller/ChatController.java`
 - Ingest request:
   - `IngestController` sanitizes `attributes` before calling ingest use case.
-  - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/java/org/hat/genaishield/api/controller/IngestController.java`
+  - File: `modules/app-api/src/main/java/org/hat/genaishield/api/controller/IngestController.java`
   - the document text and the file name are anonymized before chunking (`DocumentTextAnonymizer`), so neither the database nor the provider gets the original
   - this is one way: the original values cannot be restored from the database
   - in documents, a phone number needs a prefix or grouped digits, so that ordinary figures are kept
 - Prompt behavior:
   - `chat.system.txt` includes explicit rule for anonymized placeholders.
-  - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/resources/prompts/chat.system.txt`
+  - File: `modules/app-api/src/main/resources/prompts/chat.system.txt`
 
 ## Current DTO coverage
 

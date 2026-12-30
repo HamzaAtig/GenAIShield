@@ -4,7 +4,7 @@ This page describes a stable IntelliJ configuration for running GenAIShield loca
 
 ## 1) Prerequisites
 
-- Project opened from: `/Users/olfaallani/git/GenAIShield`
+- Project opened from the root of the repository
 - Java 21 installed
 - Docker Desktop running
 

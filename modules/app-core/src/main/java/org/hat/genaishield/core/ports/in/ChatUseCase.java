@@ -1,5 +1,6 @@
 package org.hat.genaishield.core.ports.in;
 
+import org.hat.genaishield.core.domain.SafeIdentifier;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.domain.DocumentRef;
@@ -42,7 +43,13 @@ public interface ChatUseCase {
         private final Optional<DocumentRef> restrictToDocument;
 
         public ChatCommand(String sessionId, String question, AiProviderId provider, DocumentRef restrictToDocument) {
+            // Written to the audit log as given, so it must be a plain identifier: no free text,
+            // no personal data, no unbounded length.
             this.sessionId = requireNonBlank(sessionId, "sessionId");
+            if (!SafeIdentifier.isSafe(this.sessionId)) {
+                throw new IllegalArgumentException(
+                        "sessionId must be a plain identifier: letters, digits, '.', '_' or '-', 128 characters at most");
+            }
             this.question = requireNonBlank(question, "question");
             this.provider = Objects.requireNonNull(provider, "provider");
             this.restrictToDocument = Optional.ofNullable(restrictToDocument);
