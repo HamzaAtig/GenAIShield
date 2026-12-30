@@ -121,15 +121,17 @@ prepare() {
   local artex; artex="$(cd "$REPO" && cd "$ARTEX_SOURCE" && pwd)"
   [[ "$(git -C "$artex" rev-parse HEAD)" == "$ARTEX_COMMIT"* ]] || die "ARTEX is not at the reviewed commit $ARTEX_COMMIT"
   rm -f "$VM/prepared"
+  # Fixed now: a commit made while the images build must not be taken for the one that was built.
+  local commit; commit="$(git -C "$REPO" rev-parse --short HEAD)"
   boot "$VM/base.qcow2" ""
   docker_ready
   # Files go in through ssh, from git: no local file, no secret, no history.
-  git -C "$REPO" archive --prefix=genaishield/ HEAD | guest tar -x -C /lab
+  git -C "$REPO" archive --prefix=genaishield/ "$commit" | guest tar -x -C /lab
   git -C "$artex" archive --prefix=artex/ HEAD | guest tar -x -C /lab
   echo "Building the images, this is the long step"
   guest bash /lab/genaishield/lab/guest/build.sh
   stop
-  git -C "$REPO" rev-parse --short HEAD >"$VM/prepared"   # the commit the images were built from
+  echo "$commit" >"$VM/prepared"   # the commit the images were built from
   echo "Ready. Next: lab.sh start"
 }
 
