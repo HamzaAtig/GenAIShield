@@ -102,6 +102,17 @@ Mitigations:
 - per-user/per-tenant rate limiting
 - deterministic `429` responses when exceeded
 
+### T7: Autonomous attack agent
+
+Threat:
+- an AI agent maps the API, rephrases after each refusal and changes identity
+
+Mitigations:
+- score per caller over time, decoys, fake keys, quarantine (`docs/agent-detection.md`)
+
+Open:
+- slow or distributed agents stay under the thresholds
+
 ## Security principles
 
 - Treat all inputs as untrusted

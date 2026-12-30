@@ -19,7 +19,7 @@ public final class SafeIdentifier {
 
     public static String require(String value, String name) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(name + " must be non-blank");
-        if (!isSafe(value)) throw new IllegalArgumentException(name + " contains unsupported characters");
+        if (!isSafe(value)) throw new ForgedInputException(name + " contains unsupported characters");
         return value;
     }
 }

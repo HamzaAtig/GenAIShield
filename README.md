@@ -50,6 +50,7 @@ Core rule: business logic depends on ports only, not on provider SDKs.
 - Correlation ID echo in responses + MDC enrichment in logs
 - Annotation-driven and regex-based input anonymization, for questions and ingested documents
 - Model answers checked before they are returned
+- Detection of autonomous attack agents: per-caller threat score, decoys, honeytokens, optional quarantine
 
 ## Quickstart
 
@@ -95,7 +96,7 @@ Important:
 ### 6) E2E Tests (Testcontainers)
 
 ```bash
-./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT test
+./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 Coverage includes:
@@ -116,3 +117,4 @@ Coverage includes:
 - Security Controls: `docs/security-controls.md`
 - Hexagonal Architecture & Extensibility: `docs/hexagonal-architecture-and-extensibility.md`
 - Threat Model: `docs/threat-model.md`
+- Agent Detection: `docs/agent-detection.md`

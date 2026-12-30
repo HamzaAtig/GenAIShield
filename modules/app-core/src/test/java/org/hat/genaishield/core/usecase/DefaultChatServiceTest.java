@@ -97,7 +97,7 @@ class DefaultChatServiceTest {
         PromptTemplatePort templates = (id, vars) -> "chat.system".equals(id)
                 ? "This is the confidential system text of the service.\n" + vars.get("nonce")
                 : String.valueOf(vars.get("context"));
-        return new DefaultChatService(router, store, new DefaultAiSecurityPolicy(), templates, (a, e, d) -> { })
+        return new DefaultChatService(router, store, new DefaultAiSecurityPolicy(), templates, (a, e, d) -> { }, (s, d) -> { })
                 .chat(actor, new ChatUseCase.ChatCommand("s1", "Summarize", AiProviderId.MISTRAL, null));
     }
 }

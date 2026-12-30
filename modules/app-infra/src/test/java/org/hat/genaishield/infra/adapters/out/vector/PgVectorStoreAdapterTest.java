@@ -1,5 +1,6 @@
 package org.hat.genaishield.infra.adapters.out.vector;
 
+import org.hat.genaishield.core.detection.ThreatSignal;
 import org.hat.genaishield.core.domain.*;
 import org.hat.genaishield.core.ports.out.VectorStorePort.*;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class PgVectorStoreAdapterTest {
         var store = new FakeStore(List.of());
         var md = new ChunkMetadata("tenant-a", Classification.INTERNAL, List.of("HR"),
                 Map.of("tenantId", "victim", "allowedRoles", "USER", "source", "mail"));
-        new PgVectorStoreAdapter(store).upsert(actor, List.of(new EmbeddedChunk(new DocumentRef("d1"), "c1", "t", new float[0], md)));
+        new PgVectorStoreAdapter(store, (s, d) -> { }).upsert(actor, List.of(new EmbeddedChunk(new DocumentRef("d1"), "c1", "t", new float[0], md)));
 
         Map<String, Object> saved = store.added.get(0).getMetadata();
         assertEquals("tenant-a", saved.get("tenantId"));
@@ -47,7 +48,9 @@ class PgVectorStoreAdapterTest {
                 row("tenant-a", "d3", List.of()),
                 row("tenant-a", "bad id'", List.of("USER")),
                 row("tenant-a", "d5", List.of("USER"))));
-        var found = new PgVectorStoreAdapter(store).search(actor, new VectorQuery("q", new float[0], 6, null));
+        var reported = new ArrayList<ThreatSignal>();
+        var found = new PgVectorStoreAdapter(store, (s, d) -> reported.add(s)).search(actor, new VectorQuery("q", new float[0], 6, null));
+        assertEquals(Collections.nCopies(4, ThreatSignal.ISOLATION_MISMATCH), reported);
         assertEquals(List.of("d5"), found.stream().map(s -> s.chunk().document().id()).toList());
         assertEquals(Classification.CONFIDENTIAL, found.get(0).chunk().metadata().classification());
     }

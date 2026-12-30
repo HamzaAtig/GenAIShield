@@ -2,6 +2,7 @@ package org.hat.genaishield.infra.config;
 
 import org.hat.genaishield.core.ports.out.AiGenerationPort;
 import org.hat.genaishield.core.ports.out.EmbeddingPort;
+import org.hat.genaishield.core.ports.out.ThreatSignalPort;
 import org.hat.genaishield.core.ports.out.VectorStorePort;
 import org.hat.genaishield.infra.adapters.embedding.MistralEmbeddingAdapter;
 import org.hat.genaishield.infra.adapters.out.chat.MistralGenerationAdapter;
@@ -47,7 +48,7 @@ public class AiAdaptersConfig {
     }
 
     @Bean
-    public VectorStorePort vectorStorePort(VectorStore vectorStore) {
-        return new PgVectorStoreAdapter(vectorStore);
+    public VectorStorePort vectorStorePort(VectorStore vectorStore, ThreatSignalPort threatSignalPort) {
+        return new PgVectorStoreAdapter(vectorStore, threatSignalPort);
     }
 }

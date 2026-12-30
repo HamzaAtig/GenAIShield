@@ -27,6 +27,7 @@ class DefaultIngestServiceTest {
                 (a, r) -> new AntivirusScannerPort.ScanResult(AntivirusScannerPort.ScanResult.Verdict.CLEAN, null),
                 (a, e, d) -> {},
                 t -> t,
+                (s, d) -> {},
                 1024 * 1024,
                 Set.of("text/plain"),
                 new TextSplitterPort.SplitConfig(10, 0)
@@ -88,7 +89,7 @@ class DefaultIngestServiceTest {
         new DefaultIngestService(
                 providerId -> new DummyEmbedding(), new DummySplitter(), store,
                 (a, r) -> new AntivirusScannerPort.ScanResult(AntivirusScannerPort.ScanResult.Verdict.CLEAN, null),
-                (a, e, d) -> {}, anonymizer, 1024, Set.of("text/plain"), new TextSplitterPort.SplitConfig(800, 0)
+                (a, e, d) -> {}, anonymizer, (s, d) -> {}, 1024, Set.of("text/plain"), new TextSplitterPort.SplitConfig(800, 0)
         ).ingest(new ActorContext(new Identity("u1", "t1"), Set.of("USER")), new IngestDocumentUseCase.IngestCommand(
                 filename, "text/plain", 5, AiProviderId.MISTRAL, classification, roles, attributes,
                 new ByteArrayInputStream(text.getBytes(java.nio.charset.StandardCharsets.UTF_8))));

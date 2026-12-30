@@ -161,3 +161,18 @@ Covered attacks:
 - planting a document in another tenant through attributes -> `400`
 - reading a document without the right role -> no result
 - French exfiltration request and disguised words (`k1ll`, `b0mb`) -> blocked refusal
+
+---
+
+## C9: Agent detection
+
+Control:
+- suspicious acts are scored per caller, decoys and fake keys reveal automated attackers, a quarantine can refuse them
+
+Implementation:
+- `ThreatMonitor`, `SentinelFilter`, `Decoys`, `Honeytokens`
+- mode set by `SENTINEL_MODE`, `observe` by default
+
+Verification:
+- `ThreatMonitorTest`, `SentinelFilterTest`, `AgentCampaignIT`
+- details and limits: `docs/agent-detection.md`

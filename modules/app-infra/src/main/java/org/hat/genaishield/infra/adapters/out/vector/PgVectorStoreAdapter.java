@@ -1,9 +1,11 @@
 package org.hat.genaishield.infra.adapters.out.vector;
 
+import org.hat.genaishield.core.detection.ThreatSignal;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.Classification;
 import org.hat.genaishield.core.domain.DocumentRef;
 import org.hat.genaishield.core.domain.SafeIdentifier;
+import org.hat.genaishield.core.ports.out.ThreatSignalPort;
 import org.hat.genaishield.core.ports.out.VectorStorePort;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -22,9 +24,11 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
     static final String ANY_ROLE = "*";
 
     private final VectorStore vectorStore;
+    private final ThreatSignalPort threats;
 
-    public PgVectorStoreAdapter(VectorStore vectorStore) {
+    public PgVectorStoreAdapter(VectorStore vectorStore, ThreatSignalPort threats) {
         this.vectorStore = vectorStore;
+        this.threats = threats;
     }
 
     @Override
@@ -60,7 +64,11 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
 
         return vectorStore.similaritySearch(req).stream()
                 // Second check on what the database really returned
-                .filter(d -> isVisible(actor, d.getMetadata()))
+                .filter(d -> {
+                    if (isVisible(actor, d.getMetadata())) return true;
+                    threats.report(ThreatSignal.ISOLATION_MISMATCH, "row=" + d.getId());
+                    return false;
+                })
                 .map(d -> toScoredChunk(actor, d))
                 .toList();
     }

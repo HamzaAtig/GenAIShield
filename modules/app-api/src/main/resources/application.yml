@@ -48,6 +48,11 @@ management:
 security:
   rate-limit:
     capacity-per-minute: 60
+  sentinel:
+    # off, observe (score and log only) or enforce (also refuse a quarantined caller)
+    mode: ${SENTINEL_MODE:observe}
+    # Set it to recognize stolen decoy keys after a restart
+    secret: ${SENTINEL_SECRET:}
 
 genaishield:
   embedding:

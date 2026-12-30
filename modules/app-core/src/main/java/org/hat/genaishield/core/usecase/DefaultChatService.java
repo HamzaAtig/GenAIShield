@@ -2,6 +2,7 @@ package org.hat.genaishield.core.usecase;
 
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
+import org.hat.genaishield.core.detection.ThreatSignal;
 import org.hat.genaishield.core.ports.in.ChatUseCase;
 import org.hat.genaishield.core.policy.OutputGuard;
 import org.hat.genaishield.core.policy.PromptInjectionRule;
@@ -21,17 +22,20 @@ public final class DefaultChatService implements ChatUseCase {
     private final AiSecurityPolicyPort securityPolicy;
     private final PromptTemplatePort promptTemplates;
     private final AuditLogPort auditLog;
+    private final ThreatSignalPort threats;
 
     public DefaultChatService(ProviderRouter router,
                               VectorStorePort vectorStore,
                               AiSecurityPolicyPort securityPolicy,
                               PromptTemplatePort promptTemplates,
-                              AuditLogPort auditLog) {
+                              AuditLogPort auditLog,
+                              ThreatSignalPort threats) {
         this.router = Objects.requireNonNull(router, "router");
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore");
         this.securityPolicy = Objects.requireNonNull(securityPolicy, "securityPolicy");
         this.promptTemplates = Objects.requireNonNull(promptTemplates, "promptTemplates");
         this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
+        this.threats = Objects.requireNonNull(threats, "threats");
     }
 
     @Override
@@ -60,6 +64,7 @@ public final class DefaultChatService implements ChatUseCase {
         ));
 
         if (decision.outcome() == AiSecurityPolicyPort.Decision.Outcome.BLOCK) {
+            threats.report(ThreatSignal.BLOCKED_PROMPT, String.join("; ", decision.reasons()));
             return new ChatResult(
                     REFUSAL,
                     List.of()
@@ -98,6 +103,7 @@ public final class DefaultChatService implements ChatUseCase {
             ));
         }
         if (checked.blocked()) {
+            threats.report(ThreatSignal.PROMPT_LEAK, "answer withheld");
             return new ChatResult(REFUSAL, List.of());
         }
 

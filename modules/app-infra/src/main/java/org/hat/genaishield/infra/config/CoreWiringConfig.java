@@ -157,9 +157,10 @@ public class CoreWiringConfig {
                             VectorStorePort vectorStorePort,
                             AiSecurityPolicyPort securityPolicy,
                             PromptTemplatePort promptTemplatePort,
-                            AuditLogPort auditLogPort) {
+                            AuditLogPort auditLogPort,
+                            ThreatSignalPort threatSignalPort) {
         return new org.hat.genaishield.core.usecase.DefaultChatService(
-                router, vectorStorePort, securityPolicy, promptTemplatePort, auditLogPort);
+                router, vectorStorePort, securityPolicy, promptTemplatePort, auditLogPort, threatSignalPort);
     }
 
     @Bean
@@ -193,7 +194,8 @@ public class CoreWiringConfig {
                                                 VectorStorePort vectorStorePort,
                                                 AntivirusScannerPort antivirusScannerPort,
                                                 AuditLogPort auditLogPort,
-                                                TextAnonymizerPort textAnonymizerPort) {
+                                                TextAnonymizerPort textAnonymizerPort,
+                                                ThreatSignalPort threatSignalPort) {
         return new DefaultIngestService(
                 router,
                 textSplitterPort,
@@ -201,6 +203,7 @@ public class CoreWiringConfig {
                 antivirusScannerPort,
                 auditLogPort,
                 textAnonymizerPort,
+                threatSignalPort,
                 10 * 1024 * 1024,
                 Set.of("text/plain", "text/markdown", "application/json"),
                 new TextSplitterPort.SplitConfig(800, 100)

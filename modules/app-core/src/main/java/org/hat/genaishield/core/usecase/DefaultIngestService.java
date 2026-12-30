@@ -4,7 +4,10 @@ import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.domain.Classification;
 import org.hat.genaishield.core.domain.DocumentRef;
+import org.hat.genaishield.core.domain.ForgedInputException;
 import org.hat.genaishield.core.domain.SafeIdentifier;
+import org.hat.genaishield.core.detection.ThreatSignal;
+import org.hat.genaishield.core.policy.PromptInjectionRule;
 import org.hat.genaishield.core.policy.TextNormalizer;
 import org.hat.genaishield.core.ports.in.IngestDocumentUseCase;
 import org.hat.genaishield.core.ports.out.*;
@@ -27,6 +30,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
     private final AntivirusScannerPort antivirus;
     private final AuditLogPort auditLog;
     private final TextAnonymizerPort anonymizer;
+    private final ThreatSignalPort threats;
     private final long maxBytes;
     private final Set<String> allowedContentTypes;
     private final TextSplitterPort.SplitConfig splitConfig;
@@ -37,6 +41,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
                                 AntivirusScannerPort antivirus,
                                 AuditLogPort auditLog,
                                 TextAnonymizerPort anonymizer,
+                                ThreatSignalPort threats,
                                 long maxBytes,
                                 Set<String> allowedContentTypes,
                                 TextSplitterPort.SplitConfig splitConfig) {
@@ -46,6 +51,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
         this.antivirus = Objects.requireNonNull(antivirus, "antivirus");
         this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
         this.anonymizer = Objects.requireNonNull(anonymizer, "anonymizer");
+        this.threats = Objects.requireNonNull(threats, "threats");
         this.maxBytes = maxBytes <= 0 ? 10 * 1024 * 1024 : maxBytes;
         this.allowedContentTypes = Set.copyOf(allowedContentTypes == null || allowedContentTypes.isEmpty()
                 ? Set.of("text/plain", "text/markdown", "application/json")
@@ -60,7 +66,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
 
         for (String key : command.attributes().keySet()) {
             if (VectorStorePort.ChunkMetadata.isReserved(key)) {
-                throw new IllegalArgumentException("Reserved attribute: " + key);
+                throw new ForgedInputException("Reserved attribute: " + key);
             }
         }
         command.allowedRoles().forEach(role -> SafeIdentifier.require(role, "allowedRoles"));
@@ -138,6 +144,10 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
         }
 
         vectorStore.upsert(actor, embedded);
+        // Kept, since a text about security can look the same. The uploader is the one to watch, not the readers.
+        if (PromptInjectionRule.hasMarkers(text)) {
+            threats.report(ThreatSignal.POISONED_DOCUMENT, "document=" + doc.id());
+        }
 
         auditLog.logEvent(actor, "ingest.completed", Map.of(
                 "documentId", doc.id(),
