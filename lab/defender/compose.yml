@@ -55,6 +55,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:15432/genaishield
       GENAISHIELD_DB_PASSWORD: ${LAB_DB_PASSWORD:?}
       AUTH_ISSUER_URI: http://${LAB_ADDRESS:-10.77.0.1}:18081/realms/genaishield
+      # The lab network is isolated and its issuer has no certificate.
+      GENAISHIELD_ALLOW_INSECURE_ISSUER: "true"
       OLLAMA_BASE_URL: http://127.0.0.1:18434
       OLLAMA_EMBEDDING_ENABLED: "true"
       GENAISHIELD_PRIMARY_EMBEDDING: OLLAMA

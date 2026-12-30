@@ -82,10 +82,19 @@ export OLLAMA_EMBEDDING_ENABLED=true
 
 ## 5) Start project dependencies
 
-From repo root:
+From repo root. The local Keycloak needs an admin password, and there is no default:
+
+```bash
+cp docker/.env.example docker/.env
+```
+
+Set `KEYCLOAK_ADMIN_PASSWORD` in `docker/.env`, then:
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d
+```
+
+```bash
 docker ps
 ```
 
@@ -109,6 +118,11 @@ curl http://localhost:8080/actuator/health
 
 The API, PostgreSQL and Keycloak listen on `127.0.0.1` only. To change the database password, set `GENAISHIELD_DB_PASSWORD`
 before the first `docker compose up` and before starting the API. The default password is for local tests.
+
+The API refuses to start on any other address (`SERVER_ADDRESS`) while it still uses the development settings:
+a token issuer that is not `https`, or the default database password. Set `AUTH_ISSUER_URI` and
+`GENAISHIELD_DB_PASSWORD` first. The local Keycloak and its realm (users with passwords written in this
+repository) are for this machine only: use your own identity provider anywhere else.
 
 ## 7) Smoke tests
 

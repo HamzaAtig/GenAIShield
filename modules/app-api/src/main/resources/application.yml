@@ -13,6 +13,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/genaishield
     username: ${GENAISHIELD_DB_USER:genaishield}
+    # Development default, accepted on a loopback address only. See DeploymentGuard.
     password: ${GENAISHIELD_DB_PASSWORD:genaishield}
   sql:
     init:
@@ -64,6 +65,11 @@ security:
     secret: ${SENTINEL_SECRET:}
 
 genaishield:
+  deployment:
+    # The service refuses to start on a non-loopback address with a plain http issuer or the
+    # development database password. Set this to true only on an isolated network where the
+    # issuer cannot be https (a lab, for example). It never excuses the default password.
+    allow-insecure-issuer: ${GENAISHIELD_ALLOW_INSECURE_ISSUER:false}
   tenants:
     # Comma-separated tenants this deployment serves. Empty accepts every tenant the issuer signs,
     # which is fine on a development machine only. A token for any other tenant is refused.

@@ -12,14 +12,17 @@ services:
       - pgvector_data:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d
 
-  # Local identity provider: signs and refreshes the tokens. Development mode, never expose it.
+  # Local identity provider: signs and refreshes the tokens. Development mode (start-dev) with an
+  # imported realm whose user passwords are written in this repository. Never expose it: it is
+  # bound to 127.0.0.1 on purpose. Use your own identity provider anywhere else.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.4
     container_name: genai-shield-keycloak
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # No default: whoever holds this account can issue a token for any tenant. Set it in docker/.env.
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in docker/.env (see docker/.env.example)}
     ports:
       - "127.0.0.1:8081:8080"
     volumes:
