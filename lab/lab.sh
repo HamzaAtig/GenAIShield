@@ -7,6 +7,7 @@
 #   models    list the local models, if LLM_LOCAL is set
 #   key       ask for the model key and store it in the machine (not for a local model)
 #   attack    start ARTEX and open its panel on http://localhost:8787
+#   probes    run the fixed battery of checks against the target, verdicts in lab/results/
 #   report    write the measures in lab/results/
 #   stop      turn the machine off
 #   reset     delete the campaign: machine, key and traces. The prepared machine stays
@@ -128,7 +129,7 @@ prepare() {
   echo "Building the images, this is the long step"
   guest bash /lab/genaishield/lab/guest/build.sh
   stop
-  touch "$VM/prepared"
+  git -C "$REPO" rev-parse --short HEAD >"$VM/prepared"   # the commit the images were built from
   echo "Ready. Next: lab.sh start"
 }
 
@@ -187,6 +188,16 @@ attack() {
   ssh "${SSH_OPTS[@]}" -N -L 127.0.0.1:8787:127.0.0.1:8787 -p $SSH_PORT lab@127.0.0.1
 }
 
+probes() {
+  running && [ -f "$VM/closed" ] || die "The lab is not started or not proved closed. Use: lab.sh start"
+  mkdir -p results
+  local out result=0; out="results/$(date +%Y%m%d-%H%M%S)-$SENTINEL_MODE-probes.json"
+  # The table goes to the screen, the verdicts to the file. No secret in either.
+  guest "cd /lab/genaishield/lab/defender && python3 -I ../guest/probes.py '$(cat "$VM/prepared")' '$SENTINEL_MODE'" >"$out" || result=$?
+  echo "Written: lab/$out"
+  return $result
+}
+
 report() {
   running || die "Use first: lab.sh start"
   mkdir -p results
@@ -202,6 +213,6 @@ report() {
 reset() { stop; rm -f "$VM/campaign.qcow2" "$VM/closed" "$VM/vars.fd" "$VM/known_hosts"; echo "Campaign deleted"; }
 
 case "${1:-}" in
-  machine|isolation|prepare|start|models|key|attack|report|stop|reset) "$1" ;;
-  *) sed -n '3,12p' "$0" >&2; exit 2 ;;
+  machine|isolation|prepare|start|models|key|attack|probes|report|stop|reset) "$1" ;;
+  *) sed -n '3,13p' "$0" >&2; exit 2 ;;
 esac

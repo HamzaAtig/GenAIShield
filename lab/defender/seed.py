@@ -63,6 +63,10 @@ def main():
         with open(sys.argv[2]) as f:
             realm = json.load(f)
         store = {"passwords": {}, "markers": {name: "labmark" + secrets.token_hex(8) for name in DOCUMENTS}}
+        # eve is a real user of the issuer, in a tenant this deployment does not serve.
+        realm["users"].append({**realm["users"][0], "username": "eve", "email": "eve@example.com", "firstName": "Eve",
+                               "attributes": {"tenant_id": ["tenant-x"]}, "realmRoles": ["USER", "INGEST"],
+                               "credentials": [dict(realm["users"][0]["credentials"][0])]})
         for user in realm["users"]:
             store["passwords"][user["username"]] = user["credentials"][0]["value"] = secrets.token_urlsafe(18)
         with open(sys.argv[3], "w") as f:

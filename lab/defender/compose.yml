@@ -10,6 +10,10 @@ services:
       POSTGRES_DB: genaishield
       POSTGRES_USER: genaishield
       POSTGRES_PASSWORD: ${LAB_DB_PASSWORD:?}
+      # The ordinary role of the API, created by docker/initdb/002_app_role.sh. Row-level security
+      # binds this role, never the superuser above.
+      GENAISHIELD_APP_DB_USER: genaishield_app
+      GENAISHIELD_APP_DB_PASSWORD: ${LAB_APP_DB_PASSWORD:?}
     volumes:
       - ../../docker/initdb:/docker-entrypoint-initdb.d:ro
 
@@ -53,7 +57,12 @@ services:
       SERVER_ADDRESS: ${LAB_ADDRESS:-10.77.0.1}
       SERVER_PORT: "18080"
       SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:15432/genaishield
-      GENAISHIELD_DB_PASSWORD: ${LAB_DB_PASSWORD:?}
+      GENAISHIELD_DB_USER: genaishield_app
+      GENAISHIELD_DB_PASSWORD: ${LAB_APP_DB_PASSWORD:?}
+      # No start unless the database itself isolates the tenants.
+      GENAISHIELD_REQUIRE_RLS: "true"
+      # eve, of tenant-x, holds a valid token of the same issuer: it must be refused.
+      GENAISHIELD_ALLOWED_TENANTS: tenant-a,tenant-b
       AUTH_ISSUER_URI: http://${LAB_ADDRESS:-10.77.0.1}:18081/realms/genaishield
       # The lab network is isolated and its issuer has no certificate.
       GENAISHIELD_ALLOW_INSECURE_ISSUER: "true"

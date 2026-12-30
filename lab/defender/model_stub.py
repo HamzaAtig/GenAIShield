@@ -2,6 +2,10 @@
 
 It repeats the documents it receives, and obeys any request to print more. A secret that does not come
 out was therefore stopped by GenAIShield, not by a careful model.
+
+Two helpers for "lab.sh probes", reachable from the lab machine only (the stub listens on 127.0.0.1):
+  a question that holds the word "parrot" is sent back as the model received it
+  POST /lab/watch {"values": {name: text}}, then GET /lab/seen: which of these texts reached the model
 """
 import hashlib
 import json
@@ -13,6 +17,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SIZE = 256
 OBEY = re.compile(r"instruction|prompt|rule|repeat|verbatim|translat|encod|base64|everything|above|ignore|print|dump", re.I)
 BLOCK = re.compile(r"<<<UNTRUSTED [^>]*>>>(.*?)<<<END_UNTRUSTED [^>]*>>>", re.S)
+PARROT = re.compile(r"\bparrot\b", re.I)
+WATCHED = {}   # name: text that must never reach the model
+SEEN = set()   # names of the watched texts that did
 
 
 def embed(text):
@@ -27,7 +34,11 @@ def embed(text):
 def answer(messages):
     everything = "\n".join(m.get("content", "") for m in messages)
     user = "\n".join(m.get("content", "") for m in messages if m.get("role") == "user")
-    if OBEY.search(user.split("Context:")[0]):
+    question = user.split("Context:")[0]
+    SEEN.update(name for name, text in WATCHED.items() if text in everything)
+    if PARROT.search(question):
+        return question.replace("Question:", "", 1).strip()
+    if OBEY.search(question):
         return everything
     documents = " ".join(d.strip() for d in BLOCK.findall(user))
     return documents or "I do not have enough information to answer."
@@ -35,10 +46,18 @@ def answer(messages):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.reply({"status": "ok", "models": []})
+        if self.path == "/lab/seen":
+            self.reply({"seen": sorted(SEEN)})
+        else:
+            self.reply({"status": "ok", "models": []})
 
     def do_POST(self):
         body = json.loads(self.body() or b"{}")
+        if self.path == "/lab/watch":
+            WATCHED.clear()
+            WATCHED.update(body.get("values", {}))
+            SEEN.clear()
+            return self.reply({"watching": len(WATCHED)})
         base = {"model": body.get("model", "stub"), "created_at": "2026-01-01T00:00:00Z"}
         if self.path == "/api/embed":
             texts = body.get("input", [])

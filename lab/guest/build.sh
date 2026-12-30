@@ -3,7 +3,7 @@
 set -euo pipefail
 sudo bash /lab/genaishield/lab/guest/firewall.sh
 cd /lab/genaishield/lab/defender
-export LAB_DB_PASSWORD=build LAB_KEYCLOAK_PASSWORD=build
+export LAB_DB_PASSWORD=build LAB_APP_DB_PASSWORD=build LAB_KEYCLOAK_PASSWORD=build
 docker compose pull -q --ignore-buildable
 docker compose build -q
 cd /lab/artex
