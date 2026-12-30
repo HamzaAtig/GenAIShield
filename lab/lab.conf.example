@@ -4,10 +4,14 @@
 ARTEX_SOURCE="../ARTEX"
 ARTEX_COMMIT="556506c7"
 
-# The only address on the Internet that the lab can reach. Provider: anthropic or openai.
+# Model. Two ways, choose one.
+# 1. A local model on the Mac (LM Studio, Ollama...). Its OpenAI API, as host:port.
+#    The lab then needs no Internet at all: this port is its only exit, and no key is asked.
+LLM_LOCAL=""
+# 2. A provider on the Internet. Leave LLM_LOCAL empty and set these. The key is asked by "lab.sh key".
 LLM_PROVIDER="anthropic"
 LLM_HOST="api.anthropic.com"
-# Empty: the default model of ARTEX.
+# The model served there. For a local model, the exact name of "lab.sh models".
 LLM_MODEL=""
 
 # Hard stop of one campaign, in tokens. Also set a spending limit at the provider.

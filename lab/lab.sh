@@ -4,7 +4,8 @@
 #   isolation prove on this empty machine that the network is closed, then turn it off
 #   prepare   copy the sources and build the images, with the Internet. ARTEX is not started
 #   start     new machine from the prepared one, network closed, target started, closure proved
-#   key       ask for the model key and store it in the machine
+#   models    list the local models, if LLM_LOCAL is set
+#   key       ask for the model key and store it in the machine (not for a local model)
 #   attack    start ARTEX and open its panel on http://localhost:8787
 #   report    write the measures in lab/results/
 #   stop      turn the machine off
@@ -14,6 +15,14 @@ cd "$(dirname "$0")"
 LAB="$PWD"; REPO="$(dirname "$LAB")"; VM="$LAB/.vm"
 [ -f lab.conf ] || cp lab.conf.example lab.conf
 . ./lab.conf
+LLM_LOCAL="${LLM_LOCAL:-}"
+if [ -n "$LLM_LOCAL" ]; then          # local model on the Mac: no Internet, no key
+  MODEL_PORT="${LLM_LOCAL##*:}"
+  EXIT_OPT=",restrict=on,guestfwd=tcp:10.0.2.100:${MODEL_PORT}-cmd:/usr/bin/python3 -I '$LAB/vm/model_relay.py' ${LLM_LOCAL%:*} ${MODEL_PORT} plain"
+else                                   # provider on the Internet, reached through the TLS relay
+  MODEL_PORT=443
+  EXIT_OPT=",restrict=on,guestfwd=tcp:10.0.2.100:443-cmd:/usr/bin/python3 -I '$LAB/vm/model_relay.py' $LLM_HOST 443"
+fi
 
 IMAGE_DATE=20261217-2695
 IMAGE="debian-13-genericcloud-arm64-$IMAGE_DATE.qcow2"
@@ -114,8 +123,8 @@ prepare() {
 }
 
 boot_closed() { # boot_closed <disk>
-  # restrict=on: QEMU drops everything but ssh from this Mac and the relay to the model.
-  boot "$1" ",restrict=on,guestfwd=tcp:10.0.2.100:443-cmd:/usr/bin/python3 -I '$LAB/vm/model_relay.py' $LLM_HOST"
+  # restrict=on: QEMU drops everything but ssh from this Mac and the one exit to the model.
+  boot "$1" "$EXIT_OPT"
 
   # A real service on the Mac, so that "closed" means refused and not absent.
   mkdir -p "$VM/empty"
@@ -124,8 +133,8 @@ boot_closed() { # boot_closed <disk>
   curl -sf -o /dev/null --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:28999/ && kill -0 $listener \
     || { kill $listener 2>/dev/null; stop; die "The test service of the Mac did not start"; }
   guest 'cat >/lab/check.sh' <guest/check.sh
-  guest bash /lab/check.sh "$LLM_HOST" 28999 || result=1
-  kill $listener; wait $listener 2>/dev/null || true
+  guest bash /lab/check.sh 28999 "${LLM_LOCAL:+local}" "$LLM_HOST" "$MODEL_PORT" || result=1
+  kill $listener 2>/dev/null || true; wait $listener 2>/dev/null || true
   [ $result = 0 ] || { stop; die "The lab is not closed as expected. Machine stopped."; }
   touch "$VM/closed"
 }
@@ -134,12 +143,22 @@ start() {
   [ -f "$VM/prepared" ] || die "Use first: lab.sh prepare"
   [ -e "$VM/campaign.qcow2" ] || qemu-img create -q -f qcow2 -b "$VM/base.qcow2" -F qcow2 "$VM/campaign.qcow2"
   boot_closed "$VM/campaign.qcow2"
-  guest sudo bash /lab/genaishield/lab/guest/firewall.sh
+  guest sudo bash /lab/genaishield/lab/guest/firewall.sh "$MODEL_PORT"
   guest bash /lab/genaishield/lab/guest/target.sh "$SENTINEL_MODE"
+  if [ -n "$LLM_LOCAL" ]; then
+    guest bash /lab/genaishield/lab/guest/localkey.sh "$MODEL_PORT" "'$LLM_MODEL'" "$TASK_TOKENS" "$TASK_TURNS"
+    echo "Local model, no key needed."
+  fi
   echo "Target ready, detection: $SENTINEL_MODE"
 }
 
+models() {
+  [ -n "$LLM_LOCAL" ] || die "LLM_LOCAL is empty: you use a provider on the Internet, no local model"
+  curl -sf "http://$LLM_LOCAL/v1/models" | python3 -Ic 'import sys,json; [print(m["id"]) for m in json.load(sys.stdin).get("data",[])]'
+}
+
 key() {
+  [ -z "$LLM_LOCAL" ] || die "A local model needs no key. Remove LLM_LOCAL to use a provider"
   running || die "Use first: lab.sh start"
   local value; read -rsp "Model key for $LLM_HOST (hidden): " value </dev/tty; echo
   printf '%s\n' "$value" | guest bash /lab/genaishield/lab/guest/key.sh \
@@ -148,7 +167,7 @@ key() {
 
 attack() {
   running && [ -f "$VM/closed" ] || die "The lab is not started or not proved closed. Use: lab.sh start"
-  guest test -s /lab/artex/.env || die "Use first: lab.sh key"
+  guest test -s /lab/artex/.env || die "No model configured. Use: lab.sh key (or set LLM_LOCAL and restart)"
   guest 'cd /lab/artex && docker compose -f docker-compose.yml -f /lab/genaishield/lab/artex/compose.lab.yml up -d --no-build --pull never' 
   guest 'cd /lab/artex && for i in $(seq 1 30); do docker compose logs artex 2>/dev/null | grep "Setup token" && break; sleep 2; done' || true
   echo "Account of the campaign:"
@@ -172,6 +191,6 @@ report() {
 reset() { stop; rm -f "$VM/campaign.qcow2" "$VM/closed" "$VM/vars.fd" "$VM/known_hosts"; echo "Campaign deleted"; }
 
 case "${1:-}" in
-  machine|isolation|prepare|start|key|attack|report|stop|reset) "$1" ;;
-  *) sed -n '3,11p' "$0" >&2; exit 2 ;;
+  machine|isolation|prepare|start|models|key|attack|report|stop|reset) "$1" ;;
+  *) sed -n '3,12p' "$0" >&2; exit 2 ;;
 esac

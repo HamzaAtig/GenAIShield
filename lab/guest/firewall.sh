@@ -7,7 +7,7 @@ iptables -N LAB 2>/dev/null || iptables -F LAB
 iptables -A LAB -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 iptables -A LAB -p udp -d 10.0.2.3 --dport 53 -j RETURN
 iptables -A LAB -p tcp -d 10.0.2.3 --dport 53 -j RETURN
-iptables -A LAB -p tcp -d 10.0.2.100 --dport 443 -j RETURN
+iptables -A LAB -p tcp -d 10.0.2.100 --dport "${1:-443}" -j RETURN
 for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10; do
   iptables -A LAB -d "$net" -j REJECT
 done
