@@ -9,11 +9,13 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Query the recent audit window. Needs the OPS role, like the rest of actuator: audit events name
- * callers and what the rules did. GET /actuator/audit?tenantId=..&eventType=..&limit=.. returns
- * the matching events, newest first, in a flat shape a SIEM can ingest.
+ * callers and what the rules did. The query is always scoped to the OPS caller's own tenant, so an
+ * OPS cannot read another tenant's events. GET /actuator/audit?eventType=..&limit=.. returns the
+ * matching events for that tenant, newest first, in a flat shape a SIEM can ingest.
  */
 @Component
 @Endpoint(id = "audit")
@@ -26,12 +28,15 @@ public class AuditEndpoint {
     }
 
     @ReadOperation
-    public Map<String, Object> query(@Nullable String tenantId,
-                                     @Nullable String eventType,
+    public Map<String, Object> query(@Nullable String eventType,
                                      @Nullable Integer limit) {
+        Optional<String> tenant = ActuatorTenant.current();
+        if (tenant.isEmpty()) {
+            return Map.of("count", 0, "records", List.of());
+        }
         int cap = limit != null && limit > 0 ? limit : 100;
         List<AuditQueryPort.AuditRecord> records =
-                audit.recent(new AuditQueryPort.Query(tenantId, eventType, null, cap));
+                audit.recent(new AuditQueryPort.Query(tenant.get(), eventType, null, cap));
         List<Map<String, Object>> rows = records.stream().map(AuditEndpoint::toRow).toList();
         return Map.of("count", rows.size(), "records", rows);
     }
