@@ -197,6 +197,8 @@ probes() {
   # The table goes to the screen, the verdicts to the file. No secret in either.
   guest "cd /lab/genaishield/lab/defender && python3 -I ../guest/probes.py '$(cat "$VM/prepared")' '$SENTINEL_MODE'" >"$out" || result=$?
   echo "Written: lab/$out"
+  # The same verdicts as a correction plan: what failed, why it matters, what to do, where to read.
+  python3 -I guest/probes.py render "$out" >"${out%.json}.md" && echo "Written: lab/${out%.json}.md"
   return $result
 }
 

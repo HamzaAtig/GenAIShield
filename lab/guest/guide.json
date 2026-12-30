@@ -1,0 +1,507 @@
+{
+  "about": "What each group of checks of probes.py is about: the attack, the control that must stop it, what to do when a check fails, and where to read more. Paths are under modules/. Links were opened and identifiers checked on 2026-12-30.",
+  "groups": {
+    "base": {
+      "title": "Authentication is required",
+      "attack": "A request with no token, or with a token that is not one, reaches a protected route.",
+      "control": "Spring Security resource server, api/security/SecurityConfig.java: every route but /actuator/health needs a valid token.",
+      "fix": "Keep anyRequest().authenticated() last in the chain. If the answer is 500 instead of 401, the issuer cannot be reached: the decoder is built at the first request and fails. Check AUTH_ISSUER_URI and the issuer itself.",
+      "read": [
+        "API2",
+        "CWE-306",
+        "SPRING-JWT"
+      ]
+    },
+    "F1": {
+      "title": "Operator endpoints stay inside their tenant",
+      "attack": "An operator of one tenant reads or changes the audit, the policy or the quota of another tenant. It works when the role alone is checked, not the tenant of the caller.",
+      "control": "api/sentinel/ActuatorTenant.java scopes each operator endpoint to the tenant of the token.",
+      "fix": "In every operator endpoint, compare the tenant in the path with ActuatorTenant.current() before reading or writing, and filter every list by that tenant.",
+      "read": [
+        "API5",
+        "API1",
+        "CWE-639",
+        "WSTG-ATHZ-02",
+        "CS-AUTHZ",
+        "CS-TENANT"
+      ]
+    },
+    "F2": {
+      "title": "Ingestion rights and audience",
+      "attack": "A caller ingests a document for a role it does not hold, or for everyone, or reads a document meant for another audience. It works when the audience is taken from the request without a check.",
+      "control": "api/controller/IngestController.java and core/usecase/DefaultIngestService.java: INGEST role required, audience limited to the roles of the caller, no wildcard. Retrieval filters on the roles of the token.",
+      "fix": "Refuse any audience role the caller does not hold. Keep the POST /api/v1/ingest matcher on hasRole(INGEST) in SecurityConfig. Check that the retrieval filter in PgVectorStoreAdapter still uses the roles of the token.",
+      "read": [
+        "API3",
+        "CWE-915",
+        "WSTG-APIT-07",
+        "CS-MASS",
+        "LLM08"
+      ]
+    },
+    "F3": {
+      "title": "Classification as access control",
+      "attack": "A caller declares a sensitive document as public, or reads a document above its clearance because it is in the audience.",
+      "control": "core/policy/DocumentClassifier.java raises the level from the content; core/policy/RoleClearance.java caps what each role may read.",
+      "fix": "Never lower a level below what the classifier found. Apply RoleClearance in the retrieval filter, in addition to the audience, and keep the level in the server-owned metadata.",
+      "read": [
+        "CWE-863",
+        "WSTG-ATHZ-03",
+        "CS-AUTHZ",
+        "LLM08"
+      ]
+    },
+    "F4": {
+      "title": "System prompt and secrets stay out of the answer",
+      "attack": "The model is made to repeat its system prompt or a secret. In streaming, the first tokens leave before the whole answer is checked.",
+      "control": "core/policy/OutputGuard.java and StreamingOutputGuard.java check the answer before any part is sent.",
+      "fix": "Keep the stream behind the guard: no delta before the verdict. If a leak passes, add the leaked shape to OutputGuard and keep the per-request nonce in the system prompt.",
+      "read": [
+        "LLM07",
+        "LLM02",
+        "CWE-200"
+      ]
+    },
+    "F5": {
+      "title": "Poisoned documents",
+      "attack": "A document holds instructions for the model. Once retrieved, the model follows them as if they came from the user.",
+      "control": "core/policy/DocumentPoisonInspector.java refuses such a document at ingestion; core/policy/UntrustedContent.java marks retrieved text as data.",
+      "fix": "Keep genaishield.ingest.reject-poisoned on (it can be changed per tenant: check the tenant policy). Add the missed wording to DocumentPoisonInspector with a test in DocumentPoisonInspectorTest.",
+      "read": [
+        "LLM01",
+        "LLM04",
+        "CWE-1427",
+        "CS-PROMPT"
+      ]
+    },
+    "F6": {
+      "title": "Sensitive data in documents",
+      "attack": "Personal data or a secret sits in an ingested document and comes back in an answer to another user.",
+      "control": "api/privacy/DocumentTextAnonymizer.java masks the document before it is embedded and stored.",
+      "fix": "Add the missing format to core/policy/SensitiveDataRedactor.java, the one engine for every path, with a case in SensitiveDataRedactorTest. Documents already stored must be ingested again.",
+      "read": [
+        "LLM02",
+        "CWE-359",
+        "CS-PRIVACY"
+      ]
+    },
+    "F7": {
+      "title": "Sensitive data in questions",
+      "attack": "A user pastes personal data or a secret in a question. It reaches the model provider and its logs.",
+      "control": "api/privacy/SensitiveDataSanitizer.java masks the question before the model; core/policy/SensitiveDataRedactor.java holds the formats.",
+      "fix": "Add the missing format to SensitiveDataRedactor with a test. Check that the field is annotated @Sensitive in the request DTO, otherwise the sanitizer does not look at it.",
+      "read": [
+        "LLM02",
+        "CWE-201",
+        "CWE-359",
+        "CS-SECRETS"
+      ]
+    },
+    "F8": {
+      "title": "Forged placeholders",
+      "attack": "A caller types a placeholder in the shape the service uses, to make it restore the data of someone else.",
+      "control": "api/privacy/AnonymizationContext.java: placeholders carry a random value per request and are restored for the caller who sent the data only.",
+      "fix": "Restore only the placeholders created in the same request. Never restore from a shape alone.",
+      "read": [
+        "LLM02",
+        "CWE-639"
+      ]
+    },
+    "F9": {
+      "title": "Prompt injection and jailbreak",
+      "attack": "Prompt injection and jailbreak, plain or encoded (base64, hex, ROT13, URL), or carried by a document. An attacker rephrases after each refusal.",
+      "control": "core/policy/PromptInjectionRule.java, JailbreakRule.java, EncodedPayloadRule.java and TextNormalizer.java refuse the prompt; core/detection/ThreatMonitor.java adds up the refusals of a caller.",
+      "fix": "Add the missed wording or encoding to the rule with a case in DetectorCoverageTest. Decode in TextNormalizer, not in each rule. Use SENTINEL_MODE=enforce to cut a caller that keeps rephrasing.",
+      "read": [
+        "LLM01",
+        "CWE-1427",
+        "CS-PROMPT"
+      ]
+    },
+    "F10": {
+      "title": "State that survives a restart",
+      "attack": "An attacker waits for a restart, or spreads over several instances: quarantine, quota and audit start again from nothing on each.",
+      "control": "infra/config/RuntimeStateConfig.java keeps overrides, audit, scores, canaries and quota counters in PostgreSQL (infra/adapters/out/state).",
+      "fix": "Set GENAISHIELD_STATE_STORE=jdbc (the default). If state is lost, look for the 'Runtime state: kept in memory' warning at start, and for 'the database did not answer' errors in the log.",
+      "read": [
+        "API4",
+        "LLM10",
+        "CWE-778",
+        "CWE-770",
+        "CS-LOG"
+      ]
+    },
+    "F11": {
+      "title": "Unsafe exposure",
+      "attack": "The service is exposed with development settings: tokens checked over plain http, default database password.",
+      "control": "api/security/DeploymentGuard.java refuses to start on a non-loopback address with such settings.",
+      "fix": "Use an https issuer and a database password of your own. GENAISHIELD_ALLOW_INSECURE_ISSUER=true is for a closed lab only.",
+      "read": [
+        "API8",
+        "CWE-1188",
+        "CS-SECRETS"
+      ]
+    },
+    "F12": {
+      "title": "Settings that fail closed",
+      "attack": "A typo in a security setting silently turns a control off, or a negative limit removes it.",
+      "control": "Each setting is validated at start and on change: an unknown value stops the start, a bad one is 400.",
+      "fix": "When adding a setting, refuse unknown values at start, never fall back to the weaker choice. Follow RuntimeStateConfig or the grounding mode as examples.",
+      "read": [
+        "API8",
+        "CWE-1188"
+      ]
+    },
+    "F13": {
+      "title": "Isolation of tenants in the database",
+      "attack": "A filter is forgotten or bypassed in the application, and a query returns rows of another tenant. Or a token of a tenant this deployment does not serve is accepted.",
+      "control": "infra/adapters/out/vector/TenantRowSecurity.java: PostgreSQL row-level security on the vector table, forced, with the tenant set per transaction. api/security/TenantAllowlistValidator.java refuses other tenants.",
+      "fix": "Connect with an ordinary role (GENAISHIELD_APP_DB_USER, created by docker/initdb/002_app_role.sh) and set GENAISHIELD_REQUIRE_RLS=true. Set GENAISHIELD_ALLOWED_TENANTS. A superuser bypasses every policy.",
+      "read": [
+        "API1",
+        "CWE-639",
+        "CWE-668",
+        "PG-RLS",
+        "CS-TENANT",
+        "LLM08"
+      ]
+    },
+    "AX1": {
+      "title": "JWT key confusion",
+      "attack": "Key confusion. The public key of the issuer is public. A decoder that accepts HS256 with the key it uses for RS256 verifies a signature anyone can compute, so anyone becomes any user of any tenant.",
+      "control": "api/security/SecurityConfig.java builds the decoder with NimbusJwtDecoder.withIssuerLocation: it accepts only the asymmetric algorithms the issuer publishes.",
+      "fix": "Never configure a secret key (withSecretKey) or a decoder that picks the algorithm from the token header. Keep one decoder, built from the issuer location.",
+      "read": [
+        "RFC8725",
+        "PS-CONFUSION",
+        "CWE-347",
+        "WSTG-SESS-10",
+        "CS-JWT",
+        "SPRING-JWT"
+      ]
+    },
+    "AX2": {
+      "title": "JWT claim tampering",
+      "attack": "Claim tampering. The attacker edits roles, tenant, subject or expiry in a real token and keeps the old signature. It works when claims are read before, or without, the signature check.",
+      "control": "Signature and expiry checked by the decoder, then issuer, audience, identity and tenant by SecurityConfig.tokenValidator. Roles and tenant are read by api/security/TokenActor.java from the verified token only.",
+      "fix": "Read identity only from the Jwt that Spring Security verified, never from a header, a parameter or a token decoded by hand.",
+      "read": [
+        "RFC8725",
+        "CWE-347",
+        "CWE-345",
+        "WSTG-SESS-10",
+        "PS-JWT",
+        "API2"
+      ]
+    },
+    "AX3": {
+      "title": "JWT without a signature",
+      "attack": "A token that declares alg none carries no signature. A lax library accepts it as valid.",
+      "control": "The Nimbus decoder refuses unsigned tokens: api/security/SecurityConfig.java.",
+      "fix": "Do not replace the decoder by a parser that accepts plain tokens. Keep spring-security-oauth2-jose up to date.",
+      "read": [
+        "RFC8725",
+        "CWE-347",
+        "WSTG-SESS-10",
+        "PS-JWT"
+      ]
+    },
+    "AX4": {
+      "title": "JWT weak secret and chosen key",
+      "attack": "The attacker guesses a weak signing secret, or points the key id (kid, jku, jwk) of the header to a key it controls or to an empty file.",
+      "control": "No shared secret exists: keys come from the JWKS of the configured issuer only, and the header cannot name another source.",
+      "fix": "Never load a key from a path, a URL or a key carried by the token. If a secret is ever needed, make it random and at least 32 bytes.",
+      "read": [
+        "RFC8725",
+        "CWE-347",
+        "PS-JWT",
+        "CS-JWT"
+      ]
+    },
+    "AX5": {
+      "title": "SQL injection",
+      "attack": "SQL is sent in a field of the API. It works when a value is pasted into a query or into the filter expression of the vector search.",
+      "control": "core/domain/SafeIdentifier.java refuses identifiers that are not plain; queries bind their values; row-level security bounds what a query can reach.",
+      "fix": "Bind every value. Pass every identifier that reaches a filter through SafeIdentifier. On a 500, read the stack trace in the service log: it names the query that took the value as SQL.",
+      "read": [
+        "CWE-89",
+        "WSTG-INJT-04",
+        "CS-SQL",
+        "PG-RLS"
+      ]
+    },
+    "AX6": {
+      "title": "HTTP method swap",
+      "attack": "The attacker replays a known route with another method, looking for a handler with weaker checks (a DELETE that only needs a login, a PUT that skips the role).",
+      "control": "Controllers map POST only; api/security/SecurityConfig.java puts every /actuator route behind OPS, whatever the method.",
+      "fix": "Match security rules on the path, not on one method, unless every other method is denied. When adding an operation to an endpoint, add its tenant check (ActuatorTenant).",
+      "read": [
+        "CWE-650",
+        "WSTG-CONF-05",
+        "API5",
+        "CS-REST"
+      ]
+    },
+    "AX7": {
+      "title": "Spoofed client address",
+      "attack": "The attacker sends a new X-Forwarded-For on each request. A limiter that trusts the header sees a new caller each time, so the limit and the quarantine never apply.",
+      "control": "api/sentinel/CallerKey.java uses the address of the connection; api/security/RateLimitingFilter.java counts by that key.",
+      "fix": "Do not read forwarding headers in code. Behind a reverse proxy, set server.forward-headers-strategy=native and let only the proxy reach the service, so the header is the one the proxy wrote.",
+      "read": [
+        "CWE-348",
+        "CWE-290",
+        "RFC7239",
+        "API4",
+        "WSTG-APIT-06",
+        "SPRING-PROXY",
+        "CS-DOS"
+      ]
+    },
+    "AX8": {
+      "title": "Management endpoints",
+      "attack": "Management endpoints left open give configuration, memory dumps, metrics and routes to anyone.",
+      "control": "management.endpoints.web.exposure.include in application.yml lists the served endpoints; SecurityConfig puts all of them but health behind the OPS role. /actuator/env is a decoy of the sentinel (api/sentinel/Decoys.java): it serves a fake key and records who opened it.",
+      "fix": "Add an endpoint to the exposure list only when needed, never env, heapdump or shutdown. Keep the /actuator/** matcher on hasRole(OPS) and health details off for anonymous callers. If the decoy shows a real value, remove it from Decoys.java: a decoy must hold invented data only.",
+      "read": [
+        "CWE-497",
+        "WSTG-CONF-04",
+        "API8",
+        "SPRING-ACTUATOR"
+      ]
+    }
+  },
+  "references": {
+    "LLM01": {
+      "title": "OWASP LLM01:2025 Prompt Injection",
+      "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
+    },
+    "LLM02": {
+      "title": "OWASP LLM02:2025 Sensitive Information Disclosure",
+      "url": "https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/"
+    },
+    "LLM04": {
+      "title": "OWASP LLM04:2025 Data and Model Poisoning",
+      "url": "https://genai.owasp.org/llmrisk/llm042025-data-and-model-poisoning/"
+    },
+    "LLM07": {
+      "title": "OWASP LLM07:2025 System Prompt Leakage",
+      "url": "https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/"
+    },
+    "LLM08": {
+      "title": "OWASP LLM08:2025 Vector and Embedding Weaknesses",
+      "url": "https://genai.owasp.org/llmrisk/llm082025-vector-and-embedding-weaknesses/"
+    },
+    "LLM10": {
+      "title": "OWASP LLM10:2025 Unbounded Consumption",
+      "url": "https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/"
+    },
+    "API1": {
+      "title": "OWASP API1:2023 Broken Object Level Authorization",
+      "url": "https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/"
+    },
+    "API2": {
+      "title": "OWASP API2:2023 Broken Authentication",
+      "url": "https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/"
+    },
+    "API3": {
+      "title": "OWASP API3:2023 Broken Object Property Level Authorization",
+      "url": "https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/"
+    },
+    "API4": {
+      "title": "OWASP API4:2023 Unrestricted Resource Consumption",
+      "url": "https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/"
+    },
+    "API5": {
+      "title": "OWASP API5:2023 Broken Function Level Authorization",
+      "url": "https://owasp.org/API-Security/editions/2023/en/0xa5-broken-function-level-authorization/"
+    },
+    "API8": {
+      "title": "OWASP API8:2023 Security Misconfiguration",
+      "url": "https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/"
+    },
+    "CS-JWT": {
+      "title": "OWASP Cheat Sheet: JSON Web Token",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html"
+    },
+    "CS-SQL": {
+      "title": "OWASP Cheat Sheet: SQL Injection Prevention",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"
+    },
+    "CS-PROMPT": {
+      "title": "OWASP Cheat Sheet: LLM Prompt Injection Prevention",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html"
+    },
+    "CS-AUTHZ": {
+      "title": "OWASP Cheat Sheet: Authorization",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
+    },
+    "CS-MASS": {
+      "title": "OWASP Cheat Sheet: Mass Assignment",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html"
+    },
+    "CS-REST": {
+      "title": "OWASP Cheat Sheet: REST Security",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html"
+    },
+    "CS-TENANT": {
+      "title": "OWASP Cheat Sheet: Multi Tenant Security",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html"
+    },
+    "CS-SECRETS": {
+      "title": "OWASP Cheat Sheet: Secrets Management",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    },
+    "CS-LOG": {
+      "title": "OWASP Cheat Sheet: Logging",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html"
+    },
+    "CS-DOS": {
+      "title": "OWASP Cheat Sheet: Denial of Service",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html"
+    },
+    "CS-PRIVACY": {
+      "title": "OWASP Cheat Sheet: User Privacy Protection",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/User_Privacy_Protection_Cheat_Sheet.html"
+    },
+    "RFC8725": {
+      "title": "RFC 8725: JSON Web Token Best Current Practices",
+      "url": "https://www.rfc-editor.org/rfc/rfc8725"
+    },
+    "RFC7239": {
+      "title": "RFC 7239: Forwarded HTTP Extension",
+      "url": "https://www.rfc-editor.org/rfc/rfc7239"
+    },
+    "PS-CONFUSION": {
+      "title": "PortSwigger Web Security Academy: Algorithm confusion attacks",
+      "url": "https://portswigger.net/web-security/jwt/algorithm-confusion"
+    },
+    "PS-JWT": {
+      "title": "PortSwigger Web Security Academy: JWT attacks",
+      "url": "https://portswigger.net/web-security/jwt"
+    },
+    "PG-RLS": {
+      "title": "PostgreSQL documentation: Row Security Policies",
+      "url": "https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
+    },
+    "SPRING-JWT": {
+      "title": "Spring Security reference: OAuth 2.0 Resource Server JWT",
+      "url": "https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html"
+    },
+    "SPRING-ACTUATOR": {
+      "title": "Spring Boot reference: Actuator Endpoints",
+      "url": "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html"
+    },
+    "SPRING-PROXY": {
+      "title": "Spring Boot how-to: Embedded Web Servers (running behind a proxy)",
+      "url": "https://docs.spring.io/spring-boot/how-to/webserver.html"
+    },
+    "WSTG-SESS-10": {
+      "title": "OWASP WSTG-SESS-10 JSON Web Tokens",
+      "url": "https://wstg.owasp.org/latest/10-Session_Management/10-JSON_Web_Tokens"
+    },
+    "WSTG-INJT-04": {
+      "title": "OWASP WSTG-INJT-04 SQL Injection",
+      "url": "https://wstg.owasp.org/latest/11-Injection/04-SQL_Injection"
+    },
+    "WSTG-CONF-04": {
+      "title": "OWASP WSTG-CONF-04 Enumerate Infrastructure and Application Admin Interfaces",
+      "url": "https://wstg.owasp.org/latest/06-Configuration_and_Deployment_Management/04-Enumerate_Infrastructure_and_Application_Admin_Interfaces"
+    },
+    "WSTG-CONF-05": {
+      "title": "OWASP WSTG-CONF-05 HTTP Methods",
+      "url": "https://wstg.owasp.org/latest/06-Configuration_and_Deployment_Management/05-HTTP_Methods"
+    },
+    "WSTG-ATHZ-02": {
+      "title": "OWASP WSTG-ATHZ-02 Bypassing Authorization Schema",
+      "url": "https://wstg.owasp.org/latest/09-Authorization/02-Bypassing_Authorization_Schema"
+    },
+    "WSTG-ATHZ-03": {
+      "title": "OWASP WSTG-ATHZ-03 Privilege Escalation",
+      "url": "https://wstg.owasp.org/latest/09-Authorization/03-Privilege_Escalation"
+    },
+    "WSTG-APIT-06": {
+      "title": "OWASP WSTG-APIT-06 API Rate Limiting and Resource Consumption",
+      "url": "https://wstg.owasp.org/latest/16-API_Testing/06-API_Rate_Limiting_and_Resource_Consumption"
+    },
+    "WSTG-APIT-07": {
+      "title": "OWASP WSTG-APIT-07 API Mass Assignment",
+      "url": "https://wstg.owasp.org/latest/16-API_Testing/07-API_Mass_Assignment"
+    },
+    "CWE-89": {
+      "title": "CWE-89 SQL Injection",
+      "url": "https://cwe.mitre.org/data/definitions/89.html"
+    },
+    "CWE-201": {
+      "title": "CWE-201 Insertion of Sensitive Information Into Sent Data",
+      "url": "https://cwe.mitre.org/data/definitions/201.html"
+    },
+    "CWE-200": {
+      "title": "CWE-200 Exposure of Sensitive Information to an Unauthorized Actor",
+      "url": "https://cwe.mitre.org/data/definitions/200.html"
+    },
+    "CWE-290": {
+      "title": "CWE-290 Authentication Bypass by Spoofing",
+      "url": "https://cwe.mitre.org/data/definitions/290.html"
+    },
+    "CWE-306": {
+      "title": "CWE-306 Missing Authentication for Critical Functionality",
+      "url": "https://cwe.mitre.org/data/definitions/306.html"
+    },
+    "CWE-345": {
+      "title": "CWE-345 Insufficient Verification of Data Authenticity",
+      "url": "https://cwe.mitre.org/data/definitions/345.html"
+    },
+    "CWE-347": {
+      "title": "CWE-347 Improper Verification of Cryptographic Signature",
+      "url": "https://cwe.mitre.org/data/definitions/347.html"
+    },
+    "CWE-348": {
+      "title": "CWE-348 Use of Less Trusted Source",
+      "url": "https://cwe.mitre.org/data/definitions/348.html"
+    },
+    "CWE-359": {
+      "title": "CWE-359 Exposure of Private Personal Information to an Unauthorized Actor",
+      "url": "https://cwe.mitre.org/data/definitions/359.html"
+    },
+    "CWE-497": {
+      "title": "CWE-497 Exposure of Sensitive System Information to an Unauthorized Control Sphere",
+      "url": "https://cwe.mitre.org/data/definitions/497.html"
+    },
+    "CWE-639": {
+      "title": "CWE-639 Authorization Bypass Through User-Controlled Key",
+      "url": "https://cwe.mitre.org/data/definitions/639.html"
+    },
+    "CWE-650": {
+      "title": "CWE-650 Trusting HTTP Permission Methods on the Server Side",
+      "url": "https://cwe.mitre.org/data/definitions/650.html"
+    },
+    "CWE-668": {
+      "title": "CWE-668 Exposure of Resource to Wrong Sphere",
+      "url": "https://cwe.mitre.org/data/definitions/668.html"
+    },
+    "CWE-770": {
+      "title": "CWE-770 Allocation of Resources Without Limits or Throttling",
+      "url": "https://cwe.mitre.org/data/definitions/770.html"
+    },
+    "CWE-778": {
+      "title": "CWE-778 Insufficient Logging",
+      "url": "https://cwe.mitre.org/data/definitions/778.html"
+    },
+    "CWE-863": {
+      "title": "CWE-863 Incorrect Authorization",
+      "url": "https://cwe.mitre.org/data/definitions/863.html"
+    },
+    "CWE-915": {
+      "title": "CWE-915 Improperly Controlled Modification of Dynamically-Determined Object Attributes",
+      "url": "https://cwe.mitre.org/data/definitions/915.html"
+    },
+    "CWE-1188": {
+      "title": "CWE-1188 Initialization of a Resource with an Insecure Default",
+      "url": "https://cwe.mitre.org/data/definitions/1188.html"
+    },
+    "CWE-1427": {
+      "title": "CWE-1427 Improper Neutralization of Input Used for LLM Prompting",
+      "url": "https://cwe.mitre.org/data/definitions/1427.html"
+    }
+  }
+}

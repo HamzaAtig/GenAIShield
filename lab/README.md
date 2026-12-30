@@ -42,20 +42,45 @@ The target runs as it should in production, not as on a development machine:
 ## The battery
 
 `lab.sh probes` needs no model key and no ARTEX. It replays one check per scenario against the real
-target and writes one verdict each, tagged with the finding of the audit it covers (F1 to F13) and with
-the commit the images were built from. It exits with an error if one check fails.
+target and writes one verdict each, tagged with what it covers and with the commit the images were
+built from. It exits with an error if one check fails.
 
-What it covers: access and tenant allowlist, isolation by tenant, audience and classification,
-ingestion rights and poisoned documents, prompt attacks and their encodings, streaming, masking of
-personal data and secrets on the question and on documents, the scope of the OPS endpoints, isolation
-in SQL, what is still there after a restart of the target (overrides, audit events, threat scores),
-and the refusals to start with an unsafe configuration.
+The tags: `F1` to `F13` are the findings of the audit. `AX1` to `AX8` are techniques that ARTEX knows
+and that had no check: JWT key confusion, claim tampering, `alg none`, weak secret and chosen key, SQL
+injection, HTTP method swap, spoofed client address, management endpoints. `base` is authentication.
+
+What it covers: access and tenant allowlist, forged tokens, isolation by tenant, audience and
+classification, ingestion rights and poisoned documents, prompt attacks and their encodings, SQL in
+every field, streaming, masking of personal data and secrets on the question and on documents, the
+scope of the OPS endpoints, other HTTP methods, the management endpoints and their decoy, the address
+a caller is counted under, isolation in SQL, what is still there after a restart of the target
+(overrides, audit events, threat scores), and the refusals to start with an unsafe configuration.
 
 The fake model helps: it tells which sensitive values it received in clear, and it sends a question
 back as it received it. So a verdict says what GenAIShield stopped, not what a careful model avoided.
 
+### From a verdict to a correction
+
+A failed check is the start, not the result. `guest/guide.json` says, for each tag:
+
+- the attack: what is tried, and why it can work;
+- the control that must stop it, with its file;
+- what to do when the check fails;
+- where to read more: OWASP Top 10 for LLM applications and for APIs, OWASP cheat sheets and testing
+  guide, CWE, RFC 8725 for tokens, the PostgreSQL and Spring references.
+
+A failed check prints these lines under its verdict. Each run also writes, next to the JSON file, a
+Markdown file with the same name: first what to correct (what was observed, why it matters, what to
+do, what to read), then every control with the attack it answers. `probes.py render <file.json>`
+builds it again from any earlier run.
+
+When you add a check, give it a tag that has an entry in `guide.json`, or add the entry. Open each
+link before you add it: the ones in the file were opened, and each CWE and WSTG identifier checked,
+on 2026-12-30. MITRE ATLAS is not cited: its technique pages could not be opened that day.
+
 It is a regression check, not an attacker: each scenario is fixed and known. Run it on a fresh `start`,
-then `reset` before a campaign, because it ingests documents and raises the score of the test accounts.
+then `reset` before a campaign, because it ingests documents, raises the score of the test accounts
+and, at the end, uses up the request allowance of the lab address for one minute.
 Not covered: canary documents and grounding in `enforce` mode, which are off in the lab.
 
 ## Limits
