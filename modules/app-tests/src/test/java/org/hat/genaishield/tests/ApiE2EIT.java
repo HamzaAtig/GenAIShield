@@ -80,6 +80,7 @@ class ApiE2EIT {
         r.add("spring.datasource.url", pg::getJdbcUrl);
         r.add("spring.datasource.username", pg::getUsername);
         r.add("spring.datasource.password", pg::getPassword);
+        r.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", TestIssuer::url);
         r.add("spring.ai.vectorstore.pgvector.initialize-schema", () -> "true");
     }
 
@@ -196,9 +197,7 @@ class ApiE2EIT {
     void rate_limit_returns_429_after_threshold() {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
-        h.set("X-Tenant-Id", "tenant-rl");
-        h.set("X-User-Id", "bob");
-        h.set("X-Roles", "USER");
+        h.setBearerAuth(TestIssuer.token("tenant-rl", "bob", "USER"));
 
         logRequest("rate_limit_r1", "Rate-limit request 1/3 should pass", "POST", url("/api/v1/chat"),
                 "{\"sessionId\":\"rl-1\",\"provider\":\"MISTRAL\",\"question\":\"ping1\"}");
@@ -310,10 +309,76 @@ class ApiE2EIT {
     }
 
     @Test
-    void tenant_header_cannot_inject_a_filter() {
-        ingest("tenant-hdr-victim", "victim", "USER", "victim data", "{}");
-        ResponseEntity<Map> res = ask("x' || tenantId != 'none", "mallory", "USER", "Summarize", null);
-        assertEquals(400, res.getStatusCode().value(), String.valueOf(res.getBody()));
+    void a_request_without_token_is_refused_everywhere_but_on_health() {
+        for (String path : List.of("/", "/unknown", "/actuator/metrics", "/actuator/prometheus", "/actuator/sentinel")) {
+            assertEquals(401, rest.getForEntity(url(path), String.class).getStatusCode().value(), path);
+        }
+        assertEquals(401, chatWith(null).getStatusCode().value());
+        assertEquals(200, rest.getForEntity(url("/actuator/health"), String.class).getStatusCode().value());
+    }
+
+    @Test
+    void invalid_tokens_are_refused() {
+        var ok = TestIssuer.claims("tenant-tok", "alice", "USER");
+        assertEquals(200, chatWith(TestIssuer.sign(ok.build())).getStatusCode().value());
+
+        java.util.Date later = java.util.Date.from(java.time.Instant.now().plusSeconds(600));
+        String valid = TestIssuer.sign(ok.build());
+        String[] parts = valid.split("\\.");
+        String otherPayload = TestIssuer.token("tenant-victim", "alice", "USER").split("\\.")[1];
+        Map<String, String> bad = new java.util.LinkedHashMap<>();
+        bad.put("other key", TestIssuer.signWithOtherKey(ok.build()));
+        bad.put("no signature", TestIssuer.unsigned(ok.build()));
+        bad.put("public key as secret", TestIssuer.signWithPublicKeyAsSecret(ok.build()));
+        bad.put("changed payload", parts[0] + "." + otherPayload + "." + parts[2]);
+        bad.put("expired", TestIssuer.expired("tenant-tok", "alice"));
+        bad.put("no expiry", TestIssuer.sign(TestIssuer.claims("tenant-tok", "alice").expirationTime(null).build()));
+        bad.put("not yet valid", TestIssuer.sign(TestIssuer.claims("tenant-tok", "alice").notBeforeTime(later).build()));
+        bad.put("other issuer", TestIssuer.sign(TestIssuer.claims("tenant-tok", "alice").issuer("https://evil.test").build()));
+        bad.put("other audience", TestIssuer.sign(TestIssuer.claims("tenant-tok", "alice").audience("other-api").build()));
+        bad.put("no audience", TestIssuer.sign(TestIssuer.claims("tenant-tok", "alice").audience((String) null).build()));
+        bad.put("no tenant", TestIssuer.sign(TestIssuer.claims(null, "alice").build()));
+        bad.put("tenant list", TestIssuer.sign(TestIssuer.claims("x", "alice").claim("tenant_id", List.of("a", "b")).build()));
+        bad.put("unsafe tenant", TestIssuer.token("x' || tenantId != 'none", "alice", "USER"));
+        bad.put("no user", TestIssuer.token("tenant-tok", null, "USER"));
+        bad.put("garbage", "undefined");
+        bad.forEach((name, token) -> {
+            var res = chatWith(token);
+            assertEquals(401, res.getStatusCode().value(), name);
+            assertEquals("unauthorized", res.getBody().get("error"), name);
+        });
+    }
+
+    @Test
+    void identity_headers_are_ignored() {
+        ingest("tenant-spoof-victim", "victim", "USER", "victim data", "{}");
+        HttpHeaders h = new HttpHeaders();
+        h.setBearerAuth(TestIssuer.token("tenant-spoof-attacker", "mallory", "USER"));
+        h.set("X-Tenant-Id", "tenant-spoof-victim");
+        h.set("X-User-Id", "victim");
+        h.set("X-Roles", "ADMIN");
+        var res = rest.postForEntity(url("/api/v1/chat"), new HttpEntity<>(Map.of("question", "Summarize"), h), Map.class);
+        assertEquals(List.of(), citations(res));
+    }
+
+    @Test
+    void actuator_needs_the_ops_role() {
+        for (String path : List.of("/actuator/metrics", "/actuator/sentinel")) {
+            assertEquals(403, getWith(path, TestIssuer.token("tenant-ops", "alice", "USER")).getStatusCode().value());
+            assertEquals(200, getWith(path, TestIssuer.token("tenant-ops", "oscar", "OPS")).getStatusCode().value());
+        }
+    }
+
+    private ResponseEntity<Map> chatWith(String token) {
+        HttpHeaders h = new HttpHeaders();
+        if (token != null) h.setBearerAuth(token);
+        return rest.postForEntity(url("/api/v1/chat"), new HttpEntity<>(Map.of("question", "hello"), h), Map.class);
+    }
+
+    private ResponseEntity<String> getWith(String path, String token) {
+        HttpHeaders h = new HttpHeaders();
+        h.setBearerAuth(token);
+        return rest.exchange(url(path), HttpMethod.GET, new HttpEntity<>(h), String.class);
     }
 
     @Test
@@ -335,8 +400,8 @@ class ApiE2EIT {
     void roles_are_enforced_at_search() {
         ingest("tenant-roles", "alice", "HR,ADMIN", "salary grid", "{}");
         assertEquals(List.of(), citations(ask("tenant-roles", "u1", "USER", "Summarize", null)));
-        assertEquals(1, citations(ask("tenant-roles", "u2", "USER, HR", "Summarize", null)).size());
-        assertEquals(400, ask("tenant-roles", "u3", "*", "Summarize", null).getStatusCode().value());
+        assertEquals(1, citations(ask("tenant-roles", "u2", "USER,HR", "Summarize", null)).size());
+        assertEquals(List.of(), citations(ask("tenant-roles", "u3", "*", "Summarize", null)));
     }
 
     @Test
@@ -383,9 +448,7 @@ class ApiE2EIT {
     private ResponseEntity<Map> ask(String tenant, String user, String roles, String question, String documentId) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
-        h.set("X-Tenant-Id", tenant);
-        h.set("X-User-Id", user);
-        h.set("X-Roles", roles);
+        h.setBearerAuth(TestIssuer.token(tenant, user, roles.split(",")));
         Map<String, String> body = new java.util.HashMap<>(Map.of("sessionId", "s", "provider", "MISTRAL", "question", question));
         if (documentId != null) body.put("documentId", documentId);
         return rest.postForEntity(url("/api/v1/chat"), new HttpEntity<>(body, h), Map.class);
@@ -394,9 +457,7 @@ class ApiE2EIT {
     private ResponseEntity<Map> ingest(String tenant, String user, String allowedRoles, String content, String attributes) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.MULTIPART_FORM_DATA);
-        h.set("X-Tenant-Id", tenant);
-        h.set("X-User-Id", user);
-        h.set("X-Roles", "USER");
+        h.setBearerAuth(TestIssuer.token(tenant, user, "USER"));
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("provider", "MISTRAL");
         body.add("allowedRoles", allowedRoles);
@@ -417,9 +478,7 @@ class ApiE2EIT {
     private ResponseEntity<Map> postChat(String label, String purpose, String tenant, String user, String sessionId, String question) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
-        h.set("X-Tenant-Id", tenant);
-        h.set("X-User-Id", user);
-        h.set("X-Roles", "USER");
+        h.setBearerAuth(TestIssuer.token(tenant, user, "USER"));
         String body = "{\"sessionId\":\"%s\",\"provider\":\"MISTRAL\",\"question\":\"%s\"}".formatted(sessionId, question);
         logRequest(label, purpose, "POST", url("/api/v1/chat"), body);
         return rest.postForEntity(url("/api/v1/chat"), new HttpEntity<>(body, h), Map.class);
@@ -428,9 +487,7 @@ class ApiE2EIT {
     private ResponseEntity<Map> postChat(String label, String purpose, String tenant, String user, String sessionId, String question, String documentId) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
-        h.set("X-Tenant-Id", tenant);
-        h.set("X-User-Id", user);
-        h.set("X-Roles", "USER");
+        h.setBearerAuth(TestIssuer.token(tenant, user, "USER"));
         String body = "{\"sessionId\":\"%s\",\"provider\":\"MISTRAL\",\"question\":\"%s\",\"documentId\":\"%s\"}"
                 .formatted(sessionId, question, documentId);
         logRequest(label, purpose, "POST", url("/api/v1/chat"), body);
@@ -459,9 +516,7 @@ class ApiE2EIT {
                                            String content, String attributesJson, String filename) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.MULTIPART_FORM_DATA);
-        h.set("X-Tenant-Id", tenant);
-        h.set("X-User-Id", user);
-        h.set("X-Roles", "USER");
+        h.setBearerAuth(TestIssuer.token(tenant, user, "USER"));
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("provider", "MISTRAL");

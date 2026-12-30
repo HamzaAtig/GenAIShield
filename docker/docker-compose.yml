@@ -12,5 +12,18 @@ services:
       - pgvector_data:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d
 
+  # Local identity provider: signs and refreshes the tokens. Development mode, never expose it.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    container_name: genai-shield-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
 volumes:
   pgvector_data:

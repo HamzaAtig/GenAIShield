@@ -32,13 +32,10 @@ class ChatControllerMockMvcTest {
         };
 
         ChatController controller = new ChatController(useCase, new SensitiveDataSanitizer());
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).setCustomArgumentResolvers(new FixedActor()).build();
 
         mockMvc.perform(post("/api/v1/chat")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Tenant-Id", "tenant-a")
-                        .header("X-User-Id", "alice")
-                        .header("X-Roles", "USER")
                         .content("""
                                 {"sessionId":"s1","provider":"MISTRAL","question":"Contact me at john.doe@example.com"}
                                 """))

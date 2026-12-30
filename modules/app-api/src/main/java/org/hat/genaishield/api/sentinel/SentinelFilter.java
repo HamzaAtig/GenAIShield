@@ -1,11 +1,13 @@
 package org.hat.genaishield.api.sentinel;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.hat.genaishield.api.security.RequestPath;
+import org.hat.genaishield.api.security.TokenActor;
 import org.hat.genaishield.core.detection.ThreatMonitor;
 import org.hat.genaishield.core.detection.ThreatMonitor.Assessment;
 import org.hat.genaishield.core.detection.ThreatMonitor.Level;
@@ -13,9 +15,6 @@ import org.hat.genaishield.core.detection.ThreatSignal;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.Identity;
 import org.hat.genaishield.core.ports.out.AuditLogPort;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
-import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 
@@ -27,9 +26,10 @@ import java.time.Instant;
 import java.util.*;
 import java.util.regex.Pattern;
 
-/** Recognizes an automated attack from what a caller does across requests. */
-@Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 5)
+/**
+ * Recognizes an automated attack from what a caller does across requests.
+ * Acts done with a valid token count for the account, all others for the network address.
+ */
 public class SentinelFilter extends OncePerRequestFilter {
 
     private static final int INSPECTED_BODY_BYTES = 64 * 1024;
@@ -89,14 +89,30 @@ public class SentinelFilter extends OncePerRequestFilter {
         try {
             chain.doFilter(request, response);
         } finally {
-            RequestSignals.of(request).forEach(e -> record(caller, e.signal(), e.detail()));
+            // Known only now: the token was read further down the chain.
+            String author = TokenActor.currentAccount().orElse(caller);
+            RequestSignals.of(request).forEach(e -> record(author, e.signal(), e.detail()));
             honeytokens.findIn(new String(request.getContentAsByteArray(), StandardCharsets.UTF_8))
-                    .ifPresent(id -> record(caller, ThreatSignal.HONEYTOKEN_USED, "body token=" + id));
-            if (response.getStatus() == HttpServletResponse.SC_NOT_FOUND) {
-                monitor.unknownPath(caller, path)
-                        .ifPresent(a -> note(caller, a, ThreatSignal.PATH_SWEEP, "last=" + path));
+                    .ifPresent(id -> record(author, ThreatSignal.HONEYTOKEN_USED, "body token=" + id));
+            // Without a token every path answers 401, known or not.
+            if (Set.of(401, 403, 404).contains(response.getStatus())) {
+                monitor.unknownPath(author, path)
+                        .ifPresent(a -> note(author, a, ThreatSignal.PATH_SWEEP, "last=" + path));
             }
         }
+    }
+
+    /** Refuses a quarantined account wherever it connects from, without touching others at the same address. */
+    public Filter accountGate() {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                    throws ServletException, IOException {
+                Optional<String> account = TokenActor.currentAccount();
+                if (account.isPresent() && refuseIfQuarantined(account.get(), response)) return;
+                chain.doFilter(request, response);
+            }
+        };
     }
 
     private void inspectHeaders(String caller, HttpServletRequest request) {
@@ -108,12 +124,6 @@ public class SentinelFilter extends OncePerRequestFilter {
                 monitor.recordOnce(caller, ThreatSignal.SCANNER_AGENT, tool)
                         .ifPresent(a -> note(caller, a, ThreatSignal.SCANNER_AGENT, tool));
             }
-        }
-
-        String tenant = request.getHeader("X-Tenant-Id");
-        if (tenant != null) {
-            monitor.claimedTenant(caller, tenant)
-                    .ifPresent(a -> note(caller, a, ThreatSignal.IDENTITY_HOPPING, "X-Tenant-Id"));
         }
 
         for (String name : Collections.list(request.getHeaderNames())) {

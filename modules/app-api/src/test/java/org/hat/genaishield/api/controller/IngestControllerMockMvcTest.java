@@ -32,7 +32,7 @@ class IngestControllerMockMvcTest {
         };
 
         IngestController controller = new IngestController(ingestUseCase, new ObjectMapper(), new SensitiveDataSanitizer());
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller).setCustomArgumentResolvers(new FixedActor()).build();
 
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -46,10 +46,7 @@ class IngestControllerMockMvcTest {
                         .param("provider", "MISTRAL")
                         .param("classification", "INTERNAL")
                         .param("allowedRoles", "USER,ANALYST")
-                        .param("attributes", "{\"email\":\"john.doe@example.com\",\"token\":\"apiKey=abc\"}")
-                        .header("X-Tenant-Id", "tenant-a")
-                        .header("X-User-Id", "alice")
-                        .header("X-Roles", "USER"))
+                        .param("attributes", "{\"email\":\"john.doe@example.com\",\"token\":\"apiKey=abc\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.documentId", is("doc-1")));
 

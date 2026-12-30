@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
 
-/** Current suspects. Not exposed over HTTP by default: it would show an attacker what was noticed. */
+/** Current suspects. Needs the OPS role: it would show an attacker what was noticed. */
 @Component
 @Endpoint(id = "sentinel")
 public class SentinelEndpoint {

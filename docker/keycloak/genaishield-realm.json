@@ -1,0 +1,195 @@
+{
+  "realm": "genaishield",
+  "displayName": "GenAIShield, local development only",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "defaultSignatureAlgorithm": "RS256",
+  "accessTokenLifespan": 300,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "USER",
+        "description": "Asks questions and ingests documents"
+      },
+      {
+        "name": "HR",
+        "description": "Example of a restricted audience"
+      },
+      {
+        "name": "OPS",
+        "description": "Reads metrics and the suspect list"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "genaishield-cli",
+      "name": "Local command line",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "genaishield-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "tenant",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "multivalued": "false",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@example.com",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Local",
+      "attributes": {
+        "tenant_id": [
+          "tenant-a"
+        ]
+      },
+      "realmRoles": [
+        "USER"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-only-alice",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "hana",
+      "enabled": true,
+      "email": "hana@example.com",
+      "emailVerified": true,
+      "firstName": "Hana",
+      "lastName": "Local",
+      "attributes": {
+        "tenant_id": [
+          "tenant-a"
+        ]
+      },
+      "realmRoles": [
+        "USER",
+        "HR"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-only-hana",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@example.com",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Local",
+      "attributes": {
+        "tenant_id": [
+          "tenant-b"
+        ]
+      },
+      "realmRoles": [
+        "USER"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-only-bob",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "oscar",
+      "enabled": true,
+      "email": "oscar@example.com",
+      "emailVerified": true,
+      "firstName": "Oscar",
+      "lastName": "Local",
+      "attributes": {
+        "tenant_id": [
+          "tenant-a"
+        ]
+      },
+      "realmRoles": [
+        "OPS"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-only-oscar",
+          "temporary": false
+        }
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"username\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"email\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"firstName\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"lastName\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"tenant_id\", \"displayName\": \"tenant_id\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false, \"validations\": {\"pattern\": {\"pattern\": \"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$\", \"error-message\": \"invalid\"}}}]}"
+          ]
+        }
+      }
+    ]
+  }
+}

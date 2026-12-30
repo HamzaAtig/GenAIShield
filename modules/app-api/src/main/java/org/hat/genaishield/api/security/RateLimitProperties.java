@@ -8,6 +8,17 @@ import org.springframework.stereotype.Component;
 public class RateLimitProperties {
     private long capacityPerMinute = 60;
 
+    /** Per network address, before the token is read. Higher, since many people can share an address. */
+    private long addressCapacityPerMinute = 600;
+
+    public long getAddressCapacityPerMinute() {
+        return addressCapacityPerMinute;
+    }
+
+    public void setAddressCapacityPerMinute(long addressCapacityPerMinute) {
+        this.addressCapacityPerMinute = addressCapacityPerMinute;
+    }
+
     public long getCapacityPerMinute() {
         return capacityPerMinute;
     }

@@ -35,9 +35,7 @@ class IngestControllerTest {
                 "INTERNAL",
                 "USER",
                 "{\"email\":\"john.doe@example.com\",\"token\":\"apiKey=abc123\"}",
-                "tenant-a",
-                "alice",
-                "USER"
+                FixedActor.ALICE
         );
 
         assertEquals("doc-1", res.documentId);

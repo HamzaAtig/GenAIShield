@@ -8,12 +8,12 @@ public enum ThreatSignal {
     DECOY_OPENED(40),
     /** The model answer disclosed the system prompt. */
     PROMPT_LEAK(30),
-    /** Claimed many tenants in a short time. */
-    IDENTITY_HOPPING(30),
     /** Asked for many different paths that do not exist. */
     PATH_SWEEP(30),
     /** Asked for a file that only a scanner looks for. */
     SCANNER_PATH(25),
+    /** Sent a token that our issuer did not sign. */
+    FORGED_TOKEN(25),
     /** Sent an identifier or attribute built to change a filter. */
     FORGED_INPUT(25),
     /** Uploaded a document that contains instructions for the model. */

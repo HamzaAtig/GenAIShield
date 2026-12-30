@@ -27,20 +27,29 @@ class RateLimitingFilterMockMvcTest {
         };
         ChatController controller = new ChatController(useCase, new SensitiveDataSanitizer());
 
-        RateLimitProperties props = new RateLimitProperties();
-        props.setCapacityPerMinute(1);
-        RateLimitingFilter filter = new RateLimitingFilter(props);
+        RateLimitingFilter filter = new RateLimitingFilter("test", 1, r -> java.util.Optional.of(r.getRemoteAddr()));
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new org.springframework.web.method.support.HandlerMethodArgumentResolver() {
+                    @Override
+                    public boolean supportsParameter(org.springframework.core.MethodParameter p) {
+                        return p.getParameterType() == ActorContext.class;
+                    }
+
+                    @Override
+                    public Object resolveArgument(org.springframework.core.MethodParameter p,
+                                                  org.springframework.web.method.support.ModelAndViewContainer m,
+                                                  org.springframework.web.context.request.NativeWebRequest r,
+                                                  org.springframework.web.bind.support.WebDataBinderFactory b) {
+                        return new ActorContext(new org.hat.genaishield.core.domain.Identity("u1", "t1"), java.util.Set.of("USER"));
+                    }
+                })
                 .setControllerAdvice(new ApiExceptionHandler())
                 .addFilters(filter)
                 .build();
 
         mockMvc.perform(post("/api/v1/chat")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Tenant-Id", "tenant-a")
-                        .header("X-User-Id", "alice")
-                        .header("X-Roles", "USER")
                         .content("""
                                 {"sessionId":"s1","provider":"MISTRAL","question":"hello"}
                                 """))
@@ -48,9 +57,6 @@ class RateLimitingFilterMockMvcTest {
 
         mockMvc.perform(post("/api/v1/chat")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Tenant-Id", "tenant-a")
-                        .header("X-User-Id", "alice")
-                        .header("X-Roles", "USER")
                         .content("""
                                 {"sessionId":"s2","provider":"MISTRAL","question":"hello"}
                                 """))

@@ -1,9 +1,15 @@
 server:
-  # Identity headers are not verified yet: stay on this machine unless you know what you do.
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: 8080
 
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Any OpenID Connect provider. Its signing keys are read from there. Use https outside this machine.
+          issuer-uri: ${AUTH_ISSUER_URI:http://localhost:8081/realms/genaishield}
+          audiences: ${AUTH_AUDIENCE:genaishield-api}
   datasource:
     url: jdbc:postgresql://localhost:5432/genaishield
     username: ${GENAISHIELD_DB_USER:genaishield}
@@ -43,11 +49,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus
+        include: health,info,metrics,prometheus,sentinel
 
 security:
   rate-limit:
     capacity-per-minute: 60
+    address-capacity-per-minute: 600
   sentinel:
     # off, observe (score and log only) or enforce (also refuse a quarantined caller)
     mode: ${SENTINEL_MODE:observe}

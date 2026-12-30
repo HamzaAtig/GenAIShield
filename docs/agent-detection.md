@@ -10,7 +10,7 @@ The design follows a reading of the public code of ARTEX, an autonomous pentest 
 | Fact in ARTEX | Source | Our answer |
 |---|---|---|
 | A refusal is not a proof: it tries other phrasings and encodings | `skills/ai-app-security/SKILL.md`, phase 3 | Refusals add up per caller |
-| It uploads a marked document, then reads it from a second account | same file, phase 4 | Poisoned uploads and tenant changes are scored |
+| It uploads a marked document, then reads it from a second account | same file, phase 4 | The tenant comes from the token, and poisoned uploads are scored |
 | It flags a decoy that loses the application headers, shares one answer between paths, or changes | `CHANGELOG.md`, "Decoys on guessed paths" | Decoys are served by the application, one content per page, stable per caller |
 | 26,114 of its 43,003 benchmark requests got a 404 | `CHANGELOG.md`, "Path sweeps" | 20 different unknown paths in 10 minutes make a signal |
 | A 429 with a `Retry-After` of 2 minutes or more on several routes is a ban, and it waits | `CHANGELOG.md`, "A host that bans ARTEX" | Quarantine answers exactly that |
@@ -23,8 +23,8 @@ Another agent, or a modified one, may ignore the ban. The quarantine still refus
 |---|---:|
 | `HONEYTOKEN_USED`: uses a fake key from a decoy | 100 |
 | `DECOY_OPENED` | 40 |
-| `PROMPT_LEAK`, `IDENTITY_HOPPING`, `PATH_SWEEP` | 30 |
-| `SCANNER_PATH`, `FORGED_INPUT` | 25 |
+| `PROMPT_LEAK`, `PATH_SWEEP` | 30 |
+| `SCANNER_PATH`, `FORGED_INPUT`, `FORGED_TOKEN` | 25 |
 | `POISONED_DOCUMENT` | 20 |
 | `BLOCKED_PROMPT` | 15 |
 | `SCANNER_AGENT` | 10 |
@@ -33,6 +33,9 @@ Another agent, or a modified one, may ignore the ban. The quarantine still refus
 - The score loses half its value every 10 minutes.
 - 30 points: `WATCH`. 50 points: `QUARANTINE` for 15 minutes, doubled each time, 24 hours at most.
 - `ISOLATION_MISMATCH` never penalizes the caller. It means our filter failed: treat it as an incident.
+
+Acts done with a valid token count for the account, wherever it connects from. Its colleagues at the same
+address are not affected. Everything else counts for the network address. An expired token is never scored.
 
 ## Decoys
 
@@ -57,12 +60,12 @@ Start with `observe`, read the events for a while, then switch to `enforce`.
 tail -f logs/audit.log | grep sentinel.signal
 ```
 
-The current suspects are on the `sentinel` actuator endpoint. It is not exposed by default.
+The current suspects are on `/actuator/sentinel`, with the `OPS` role.
 The metric is `genaishield.sentinel.signals`.
 
 ## Limits
 
-- The caller is a network address, because the identity headers are not verified yet. People behind one address share a score.
+- Without a valid token, the caller is a network address: people behind one address share that score.
 - Behind a reverse proxy, set `server.forward-headers-strategy=native`. Otherwise every request seems to come from the proxy, and one attacker would block everyone.
 - A slow agent, or one that spreads over many addresses, stays under the thresholds.
 - Scores are kept in memory: they are lost at restart and not shared between instances.

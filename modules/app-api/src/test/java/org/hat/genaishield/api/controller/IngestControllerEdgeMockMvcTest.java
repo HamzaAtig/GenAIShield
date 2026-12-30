@@ -38,7 +38,7 @@ class IngestControllerEdgeMockMvcTest {
                 new ObjectMapper(),
                 new SensitiveDataSanitizer()
         );
-        this.mockMvc = MockMvcBuilders.standaloneSetup(controller)
+        this.mockMvc = MockMvcBuilders.standaloneSetup(controller).setCustomArgumentResolvers(new FixedActor())
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
     }

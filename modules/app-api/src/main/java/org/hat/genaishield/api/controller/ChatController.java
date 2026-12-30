@@ -3,7 +3,6 @@ package org.hat.genaishield.api.controller;
 import org.hat.genaishield.api.dto.ChatRequest;
 import org.hat.genaishield.api.dto.ChatResponse;
 import org.hat.genaishield.api.privacy.SensitiveDataSanitizer;
-import org.hat.genaishield.api.security.HeaderActorResolver;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.domain.DocumentRef;
@@ -25,13 +24,9 @@ public class ChatController {
 
     @PostMapping
     public ChatResponse chat(@RequestBody ChatRequest req,
-                             @RequestHeader(value = "X-Tenant-Id", defaultValue = "demo") String tenantId,
-                             @RequestHeader(value = "X-User-Id", defaultValue = "demo-user") String userId,
-                             @RequestHeader(value = "X-Roles", defaultValue = "USER") String rolesCsv) {
+                             ActorContext actor) {
         SensitiveDataSanitizer.SanitizationResult<ChatRequest> sanitized = sanitizer.sanitizeAnnotatedWithContext(req);
         ChatRequest sanitizedReq = sanitized.value();
-
-        ActorContext actor = HeaderActorResolver.resolve(tenantId, userId, rolesCsv);
 
         var cmd = new ChatUseCase.ChatCommand(
                 sanitizedReq.sessionId == null ? "default" : sanitizedReq.sessionId,

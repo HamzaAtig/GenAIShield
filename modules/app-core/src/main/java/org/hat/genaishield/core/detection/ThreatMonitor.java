@@ -14,10 +14,10 @@ public final class ThreatMonitor {
     public enum Level {NORMAL, WATCH, QUARANTINE}
 
     public record Settings(int watchScore, int quarantineScore, Duration halfLife, Duration firstQuarantine,
-                           Duration maxQuarantine, int unknownPathLimit, int tenantLimit, int maxCallers) {
+                           Duration maxQuarantine, int unknownPathLimit, int maxCallers) {
         public static Settings defaults() {
             // Four refusals reach 50 even at one request every 90 seconds, three never do.
-            return new Settings(30, 50, Duration.ofMinutes(10), Duration.ofMinutes(15), Duration.ofHours(24), 20, 4, 10_000);
+            return new Settings(30, 50, Duration.ofMinutes(10), Duration.ofMinutes(15), Duration.ofHours(24), 20, 10_000);
         }
     }
 
@@ -34,7 +34,6 @@ public final class ThreatMonitor {
         Instant quarantinedUntil;
         int quarantines;
         final Set<Integer> unknownPaths = new HashSet<>();
-        final Set<Integer> tenants = new HashSet<>();
         final Set<String> onceKeys = new HashSet<>();
         final Map<ThreatSignal, Integer> signals = new EnumMap<>(ThreatSignal.class);
     }
@@ -77,13 +76,11 @@ public final class ThreatMonitor {
     }
 
     public synchronized Optional<Assessment> unknownPath(String caller, String path) {
-        return reached(caller, state(caller, clock.instant()).unknownPaths, path,
-                settings.unknownPathLimit(), ThreatSignal.PATH_SWEEP);
-    }
-
-    public synchronized Optional<Assessment> claimedTenant(String caller, String tenant) {
-        return reached(caller, state(caller, clock.instant()).tenants, tenant,
-                settings.tenantLimit(), ThreatSignal.IDENTITY_HOPPING);
+        Set<Integer> seen = state(caller, clock.instant()).unknownPaths;
+        seen.add(path.hashCode());
+        if (seen.size() < settings.unknownPathLimit()) return Optional.empty();
+        seen.clear();
+        return Optional.of(record(caller, ThreatSignal.PATH_SWEEP));
     }
 
     public synchronized Assessment assess(String caller) {
@@ -102,19 +99,11 @@ public final class ThreatMonitor {
                 .toList();
     }
 
-    private Optional<Assessment> reached(String caller, Set<Integer> seen, String value, int limit, ThreatSignal signal) {
-        seen.add(value.hashCode());
-        if (seen.size() < limit) return Optional.empty();
-        seen.clear();
-        return Optional.of(record(caller, signal));
-    }
-
     private State state(String caller, Instant now) {
         State s = states.computeIfAbsent(caller, k -> new State());
         if (s.windowStart == null || now.isAfter(s.windowStart.plus(settings.halfLife()))) {
             s.windowStart = now;
             s.unknownPaths.clear();
-            s.tenants.clear();
             s.onceKeys.clear();
         }
         return s;

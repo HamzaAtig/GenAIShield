@@ -26,7 +26,7 @@ class ChatControllerTest {
         req.provider = "MISTRAL";
         req.question = "email me at john.doe@example.com";
 
-        var res = controller.chat(req, "tenant-a", "alice", "USER");
+        var res = controller.chat(req, FixedActor.ALICE);
 
         assertEquals("ok", res.answer);
         assertNotNull(captured.get());
@@ -46,7 +46,7 @@ class ChatControllerTest {
         req.provider = "MISTRAL";
         req.question = "contact: john.doe@example.com";
 
-        var res = controller.chat(req, "tenant-a", "alice", "USER");
+        var res = controller.chat(req, FixedActor.ALICE);
 
         assertEquals("I found contact john.doe@example.com", res.answer);
     }

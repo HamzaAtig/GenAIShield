@@ -107,23 +107,23 @@ Health check:
 curl http://localhost:8080/actuator/health
 ```
 
-The API and PostgreSQL listen on `127.0.0.1` only. To change the database password, set `GENAISHIELD_DB_PASSWORD`
+The API, PostgreSQL and Keycloak listen on `127.0.0.1` only. To change the database password, set `GENAISHIELD_DB_PASSWORD`
 before the first `docker compose up` and before starting the API. The default password is for local tests.
 
-> **Test mode: identity is not verified.** Tenant, user and roles come from the request headers.
-> Any caller can claim any tenant, role or rate-limit bucket. The API listens on `127.0.0.1` by default for this reason.
-> Do not expose it before a verified token replaces `HeaderActorResolver`.
-
 ## 7) Smoke tests
+
+Get a token first. The password is in `docker/keycloak/genaishield-realm.json`, details in `docs/authentication.md`.
+
+```bash
+export TOKEN=$(scripts/dev-token.sh login alice)
+```
 
 Chat:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/chat \
   -H "Content-Type: application/json" \
-  -H "X-Tenant-Id: demo" \
-  -H "X-User-Id: demo-user" \
-  -H "X-Roles: USER" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"sessionId":"s1","provider":"MISTRAL","question":"What is GenAIShield?"}'
 ```
 
@@ -131,9 +131,7 @@ Ingest:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/ingest \
-  -H "X-Tenant-Id: demo" \
-  -H "X-User-Id: demo-user" \
-  -H "X-Roles: USER" \
+  -H "Authorization: Bearer $TOKEN" \
   -F "file=@/tmp/sample.txt;type=text/plain" \
   -F "provider=MISTRAL" \
   -F "classification=INTERNAL" \
@@ -184,7 +182,7 @@ Run core tests only:
 Run end-to-end tests (Docker required):
 
 ```bash
-./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT -Dsurefire.failIfNoSpecifiedTests=false test
+./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT,KeycloakIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 Notes:

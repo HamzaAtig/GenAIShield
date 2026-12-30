@@ -2,10 +2,6 @@
 
 GenAIShield is a security-by-design GenAI backend for regulated environments (banking, finance, enterprise systems).
 
-> **Test mode: identity is not verified.** Tenant, user and roles come from the request headers.
-> Any caller can claim any tenant, role or rate-limit bucket. The API listens on `127.0.0.1` by default for this reason.
-> Do not expose it before a verified token replaces `HeaderActorResolver`.
-
 ## What it provides
 
 - Multi-provider routing (Mistral, Ollama)
@@ -15,7 +11,8 @@ GenAIShield is a security-by-design GenAI backend for regulated environments (ba
 - Document ingestion endpoint (chunking + embeddings + vector upsert)
 - Extensible server-side AI policy engine
 - Local moderation (no external moderation model call)
-- Rate limiting on API endpoints
+- Signed tokens (OpenID Connect) for every request, local Keycloak included
+- Rate limiting per account and per address
 - Structured JSON audit logging to dedicated files
 - Correlation ID propagation (`X-Correlation-Id`) with MDC logging
 - Privacy/anonymization layer on DTO inputs + free-text patterns
@@ -96,7 +93,7 @@ Important:
 ### 6) E2E Tests (Testcontainers)
 
 ```bash
-./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT -Dsurefire.failIfNoSpecifiedTests=false test
+./mvnw -pl modules/app-tests -am -Dtest=ApiE2EIT,AgentCampaignIT,KeycloakIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 Coverage includes:
@@ -117,4 +114,5 @@ Coverage includes:
 - Security Controls: `docs/security-controls.md`
 - Hexagonal Architecture & Extensibility: `docs/hexagonal-architecture-and-extensibility.md`
 - Threat Model: `docs/threat-model.md`
+- Authentication: `docs/authentication.md`
 - Agent Detection: `docs/agent-detection.md`

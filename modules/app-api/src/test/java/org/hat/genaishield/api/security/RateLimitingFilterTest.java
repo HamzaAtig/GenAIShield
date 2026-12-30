@@ -15,13 +15,9 @@ class RateLimitingFilterTest {
 
     @Test
     void blocks_after_capacity_exceeded() throws ServletException, IOException {
-        RateLimitProperties props = new RateLimitProperties();
-        props.setCapacityPerMinute(1);
-        RateLimitingFilter filter = new RateLimitingFilter(props);
+        RateLimitingFilter filter = filter(1);
 
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/chat");
-        req.addHeader("X-Tenant-Id", "t1");
-        req.addHeader("X-User-Id", "u1");
         MockHttpServletResponse res1 = new MockHttpServletResponse();
         MockHttpServletResponse res2 = new MockHttpServletResponse();
 
@@ -35,13 +31,17 @@ class RateLimitingFilterTest {
     }
 
     @Test
-    void memory_stays_bounded_when_the_caller_changes_its_headers() throws ServletException, IOException {
-        RateLimitingFilter filter = new RateLimitingFilter(new RateLimitProperties());
+    void memory_stays_bounded_with_many_callers() throws ServletException, IOException {
+        RateLimitingFilter filter = filter(60);
         for (int i = 0; i < RateLimitingFilter.MAX_TRACKED_CALLERS + 500; i++) {
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/chat");
-            req.addHeader("X-Tenant-Id", "t" + i);
+            req.setRemoteAddr("caller-" + i);
             filter.doFilter(req, new MockHttpServletResponse(), (request, response) -> { });
         }
         assertEquals(RateLimitingFilter.MAX_TRACKED_CALLERS, filter.trackedCallers());
+    }
+
+    private static RateLimitingFilter filter(long capacity) {
+        return new RateLimitingFilter("test", capacity, r -> java.util.Optional.of(r.getRemoteAddr()));
     }
 }

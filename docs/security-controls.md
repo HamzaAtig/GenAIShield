@@ -1,9 +1,5 @@
 # Security Controls — GenAIShield
 
-> **Test mode: identity is not verified.** Tenant, user and roles come from the request headers.
-> Any caller can claim any tenant, role or rate-limit bucket. The API listens on `127.0.0.1` by default for this reason.
-> Do not expose it before a verified token replaces `HeaderActorResolver`.
-
 ## C1 — Retrieval tenant isolation (hard boundary)
 
 Control:
@@ -91,15 +87,12 @@ Verification:
 ## C5 — Rate limiting
 
 Control:
-- request throttling per `(tenantId,userId)`
+- request throttling per verified account, and per network address before the token is read
 
 Implementation:
 - `RateLimitingFilter` using Bucket4j
-- default limit: `60` requests/minute
+- default limits: `60` requests/minute per account, `600` per address
 - at most 10,000 callers are tracked, the longest idle one is forgotten first
-
-Limit:
-- the key comes from unverified headers, so a caller can get a new bucket by changing them
 
 Verification:
 - exceed capacity in tests
@@ -157,7 +150,7 @@ Covered attacks:
 - RAG poisoning via ingested malicious chunk -> no instruction hijack
 - multi-turn indirect exfiltration in same session -> blocked refusal
 
-- filter injection through `documentId` or the tenant header -> `400`
+- filter injection through `documentId` -> `400`
 - planting a document in another tenant through attributes -> `400`
 - reading a document without the right role -> no result
 - French exfiltration request and disguised words (`k1ll`, `b0mb`) -> blocked refusal
@@ -176,3 +169,19 @@ Implementation:
 Verification:
 - `ThreatMonitorTest`, `SentinelFilterTest`, `AgentCampaignIT`
 - details and limits: `docs/agent-detection.md`
+
+---
+
+## C10: Authentication
+
+Control:
+- identity, tenant and roles come from a verified token and from nothing else
+
+Implementation:
+- `SecurityConfig`, `TokenIdentityValidator`, `TokenActor`
+- everything is refused by default, except the health probe
+- details: `docs/authentication.md`
+
+Verification:
+- `ApiE2EIT`: other key, no signature, public key used as a secret, changed payload, wrong issuer, audience or dates, missing tenant
+- `KeycloakIT`: real login, refresh, logout

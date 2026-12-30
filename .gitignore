@@ -50,3 +50,6 @@ Commande ECHO d‚sactiv‚e.
 node_modules/
 coverage/
 build/
+
+# Tokens of scripts/dev-token.sh
+.dev-tokens/

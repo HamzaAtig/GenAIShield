@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.hat.genaishield.api.dto.IngestResponse;
 import org.hat.genaishield.api.privacy.SensitiveDataSanitizer;
-import org.hat.genaishield.api.security.HeaderActorResolver;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.domain.Classification;
@@ -38,11 +37,7 @@ public class IngestController {
                                  @RequestParam(value = "classification", required = false) String classification,
                                  @RequestParam(value = "allowedRoles", required = false) String allowedRolesCsv,
                                  @RequestParam(value = "attributes", required = false) String attributesJson,
-                                 @RequestHeader(value = "X-Tenant-Id", defaultValue = "demo") String tenantId,
-                                 @RequestHeader(value = "X-User-Id", defaultValue = "demo-user") String userId,
-                                 @RequestHeader(value = "X-Roles", defaultValue = "USER") String rolesCsv) throws IOException {
-
-        ActorContext actor = HeaderActorResolver.resolve(tenantId, userId, rolesCsv);
+                                 ActorContext actor) throws IOException {
 
         List<String> allowedRoles = allowedRolesCsv == null || allowedRolesCsv.isBlank()
                 ? List.of()

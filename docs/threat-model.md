@@ -69,9 +69,7 @@ Mitigations:
 - tenant metadata persisted per chunk, never writable by the caller
 - filter built as an expression, with identifiers checked against an allow-list
 - roles enforced in the filter and on the rows returned
-
-Open:
-- identity comes from unverified headers (test mode), so a caller can claim another tenant
+- tenant and roles read from a verified token only
 
 ### T4 — Secret/system prompt exfiltration
 
@@ -125,7 +123,7 @@ Key rule:
 
 ## Residual risks and next steps
 
-- No authentication yet: headers are trusted, for local tests only
+- An access token stays valid until it ends (5 minutes locally), even after a logout
 - Documents ingested before the hardening must be deleted and ingested again
 - No external antivirus engine yet (current adapter is no-op)
 - Moderation is local heuristic, not ML classifier-based

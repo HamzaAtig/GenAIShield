@@ -5,15 +5,15 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 
 /**
- * Network address of the connection. Headers such as X-Tenant-Id or X-Forwarded-For are chosen by
- * the caller, so they are never used here.
+ * Network address of the connection. A header such as X-Forwarded-For is chosen by the caller,
+ * so it is never read here.
  */
-final class CallerKey {
+public final class CallerKey {
 
     private CallerKey() {
     }
 
-    static String of(String remoteAddr) {
+    public static String of(String remoteAddr) {
         if (remoteAddr == null || remoteAddr.isBlank()) return "unknown";
         if (remoteAddr.indexOf(':') < 0) return remoteAddr;
         try {

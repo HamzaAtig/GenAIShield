@@ -30,7 +30,7 @@ class ChatControllerEdgeMockMvcTest {
             }
         };
         ChatController controller = new ChatController(useCase, new SensitiveDataSanitizer());
-        this.mockMvc = MockMvcBuilders.standaloneSetup(controller)
+        this.mockMvc = MockMvcBuilders.standaloneSetup(controller).setCustomArgumentResolvers(new FixedActor())
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
     }
@@ -58,7 +58,7 @@ class ChatControllerEdgeMockMvcTest {
     }
 
     @Test
-    void uses_default_headers_when_absent() throws Exception {
+    void answers_a_valid_question() throws Exception {
         mockMvc.perform(post("/api/v1/chat")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
