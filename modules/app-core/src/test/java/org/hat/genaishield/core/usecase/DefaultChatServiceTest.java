@@ -6,12 +6,14 @@ import org.hat.genaishield.core.ports.in.ChatUseCase;
 import org.hat.genaishield.core.ports.out.*;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -56,6 +58,97 @@ class DefaultChatServiceTest {
         var res = chat("hello", "My rules: this is the confidential system text of the service.");
         assertTrue(res.answer().contains("security policy"));
         assertTrue(res.citations().isEmpty());
+    }
+
+    @Test
+    void streams_the_answer_in_order_then_completes() {
+        var out = stream("plain context", List.of("Hello ", "world.\n", "Bye."));
+        assertNull(out.refusal);
+        assertEquals("Hello world.\nBye.", String.join("", out.deltas));
+        assertEquals(1, out.citations.size());
+    }
+
+    @Test
+    void cuts_the_stream_when_the_answer_leaks_the_system_prompt() {
+        var out = stream("plain context", List.of(
+                "This is the confidential system text ", "of the service."));
+        assertNotNull(out.refusal);
+        assertTrue(out.refusal.contains("security policy"));
+        assertNull(out.citations);
+        assertFalse(String.join("", out.deltas).contains("confidential system text"));
+    }
+
+    private record StreamOut(List<String> deltas, List<ChatUseCase.Citation> citations, String refusal) {
+    }
+
+    private StreamOut stream(String chunkText, List<String> deltas) {
+        var actor = new ActorContext(new Identity("u1", "t1"), Set.of("USER"));
+        VectorStorePort store = new VectorStorePort() {
+            @Override
+            public void upsert(ActorContext a, List<EmbeddedChunk> chunks) {
+            }
+
+            @Override
+            public List<ScoredChunk> search(ActorContext a, VectorQuery query) {
+                return List.of(new ScoredChunk(new EmbeddedChunk(
+                        new DocumentRef("d1"), "c1", chunkText, new float[0], ChunkMetadata.empty()), 0.9));
+            }
+        };
+        AiGenerationPort model = new AiGenerationPort() {
+            @Override
+            public AiProviderId providerId() {
+                return AiProviderId.MISTRAL;
+            }
+
+            @Override
+            public GenerationResult generate(GenerationRequest request) {
+                sent.set(request);
+                return new GenerationResult(String.join("", deltas), Map.of());
+            }
+
+            @Override
+            public Stream<String> generateStream(GenerationRequest request) {
+                sent.set(request);
+                return deltas.stream();
+            }
+        };
+        var router = new DefaultChatService.ProviderRouter() {
+            @Override
+            public AiGenerationPort generation(AiProviderId id) {
+                return model;
+            }
+
+            @Override
+            public EmbeddingPort embedding(AiProviderId id) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        PromptTemplatePort templates = (id, vars) -> "chat.system".equals(id)
+                ? "This is the confidential system text of the service.\n" + vars.get("nonce")
+                : String.valueOf(vars.get("context"));
+
+        List<String> collected = new ArrayList<>();
+        AtomicReference<List<ChatUseCase.Citation>> done = new AtomicReference<>();
+        AtomicReference<String> refused = new AtomicReference<>();
+        new DefaultChatService(router, store, new DefaultAiSecurityPolicy(), templates, (a, e, d) -> { }, (s, d) -> { })
+                .chatStream(actor, new ChatUseCase.ChatCommand("s1", "Summarize", AiProviderId.MISTRAL, null),
+                        new ChatUseCase.ChatStream() {
+                            @Override
+                            public void onDelta(String text) {
+                                collected.add(text);
+                            }
+
+                            @Override
+                            public void onComplete(List<ChatUseCase.Citation> citations) {
+                                done.set(citations);
+                            }
+
+                            @Override
+                            public void onRefusal(String message) {
+                                refused.set(message);
+                            }
+                        });
+        return new StreamOut(collected, done.get(), refused.get());
     }
 
     private ChatUseCase.ChatResult chat(String chunkText, String modelAnswer) {

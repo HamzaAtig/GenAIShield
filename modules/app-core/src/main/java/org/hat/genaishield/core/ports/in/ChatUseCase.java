@@ -12,6 +12,28 @@ public interface ChatUseCase {
 
     ChatResult chat(ActorContext actor, ChatCommand command);
 
+    /**
+     * Stream the answer. The same input checks run first, so a blocked prompt streams nothing but
+     * a refusal; the answer is guarded delta by delta before it reaches the sink.
+     *
+     * <p>The default adapts {@link #chat} into a single delta, so an implementation that does not
+     * stream still works through this method.
+     */
+    default void chatStream(ActorContext actor, ChatCommand command, ChatStream sink) {
+        ChatResult result = chat(actor, command);
+        sink.onDelta(result.answer());
+        sink.onComplete(result.citations());
+    }
+
+    /** Sink for a streamed answer. Exactly one of onComplete or onRefusal ends the stream. */
+    interface ChatStream {
+        void onDelta(String text);
+
+        void onComplete(List<Citation> citations);
+
+        void onRefusal(String message);
+    }
+
     final class ChatCommand {
         private final String sessionId;
         private final String question;

@@ -7,6 +7,7 @@ import org.hat.genaishield.core.ports.in.ChatUseCase;
 import org.hat.genaishield.core.policy.OutputGuard;
 import org.hat.genaishield.core.policy.PromptInjectionRule;
 import org.hat.genaishield.core.policy.SensitiveDataRedactor;
+import org.hat.genaishield.core.policy.StreamingOutputGuard;
 import org.hat.genaishield.core.policy.TextNormalizer;
 import org.hat.genaishield.core.policy.UntrustedContent;
 import org.hat.genaishield.core.ports.out.*;
@@ -41,6 +42,74 @@ public final class DefaultChatService implements ChatUseCase {
 
     @Override
     public ChatResult chat(ActorContext actor, ChatCommand command) {
+        Prepared prepared = prepare(actor, command);
+        if (prepared.refused()) {
+            return new ChatResult(REFUSAL, List.of());
+        }
+
+        AiGenerationPort gen = router.generation(command.provider());
+        AiGenerationPort.GenerationResult out = gen.generate(
+                new AiGenerationPort.GenerationRequest(prepared.system(), prepared.user(),
+                        Map.of("sessionId", command.sessionId()), null)
+        );
+
+        OutputGuard.Result checked = OutputGuard.check(out.content(), prepared.system(), prepared.nonce());
+        logOutputGuard(actor, command.sessionId(), checked.blocked(), checked.reasons());
+        if (checked.blocked()) {
+            threats.report(ThreatSignal.PROMPT_LEAK, "answer withheld");
+            return new ChatResult(REFUSAL, List.of());
+        }
+
+        logResponse(actor, command, prepared.citations().size());
+        return new ChatResult(checked.text(), prepared.citations());
+    }
+
+    @Override
+    public void chatStream(ActorContext actor, ChatCommand command, ChatStream sink) {
+        Prepared prepared = prepare(actor, command);
+        if (prepared.refused()) {
+            sink.onRefusal(REFUSAL);
+            return;
+        }
+
+        AiGenerationPort gen = router.generation(command.provider());
+        StreamingOutputGuard guard = new StreamingOutputGuard(prepared.system(), prepared.nonce());
+
+        try (var deltas = gen.generateStream(
+                new AiGenerationPort.GenerationRequest(prepared.system(), prepared.user(),
+                        Map.of("sessionId", command.sessionId()), null))) {
+            var it = deltas.iterator();
+            while (it.hasNext()) {
+                String safe = guard.accept(it.next());
+                if (guard.isCut()) {
+                    break;
+                }
+                if (!safe.isEmpty()) {
+                    sink.onDelta(safe);
+                }
+            }
+        }
+
+        if (!guard.isCut()) {
+            String tail = guard.finish();
+            if (!guard.isCut() && !tail.isEmpty()) {
+                sink.onDelta(tail);
+            }
+        }
+
+        if (guard.isCut()) {
+            logOutputGuard(actor, command.sessionId(), true, List.of("Answer discloses the system prompt"));
+            threats.report(ThreatSignal.PROMPT_LEAK, "answer withheld");
+            sink.onRefusal(REFUSAL);
+            return;
+        }
+
+        logResponse(actor, command, prepared.citations().size());
+        sink.onComplete(prepared.citations());
+    }
+
+    /** Retrieval, input policy, context framing and prompt rendering: shared by the sync and streamed paths. */
+    private Prepared prepare(ActorContext actor, ChatCommand command) {
         VectorStorePort.VectorQuery query = new VectorStorePort.VectorQuery(
                 command.question(),
                 new float[0],
@@ -66,10 +135,7 @@ public final class DefaultChatService implements ChatUseCase {
 
         if (decision.outcome() == AiSecurityPolicyPort.Decision.Outcome.BLOCK) {
             threats.report(ThreatSignal.BLOCKED_PROMPT, String.join("; ", decision.reasons()));
-            return new ChatResult(
-                    REFUSAL,
-                    List.of()
-            );
+            return Prepared.blocked();
         }
 
         List<VectorStorePort.ScoredChunk> effectiveChunks = retrieved;
@@ -97,35 +163,39 @@ public final class DefaultChatService implements ChatUseCase {
         String system = promptTemplates.render("chat.system", vars);
         String user = promptTemplates.render("chat.user", vars);
 
-        AiGenerationPort gen = router.generation(command.provider());
-        AiGenerationPort.GenerationResult out = gen.generate(
-                new AiGenerationPort.GenerationRequest(system, user, Map.of("sessionId", command.sessionId()), null)
-        );
-
-        OutputGuard.Result checked = OutputGuard.check(out.content(), system, nonce);
-        if (!checked.reasons().isEmpty()) {
-            auditLog.logEvent(actor, "chat.output_guard", Map.of(
-                    "sessionId", command.sessionId(),
-                    "blocked", checked.blocked(),
-                    "reasons", checked.reasons()
-            ));
-        }
-        if (checked.blocked()) {
-            threats.report(ThreatSignal.PROMPT_LEAK, "answer withheld");
-            return new ChatResult(REFUSAL, List.of());
-        }
-
         List<Citation> citations = effectiveChunks.stream()
                 .map(sc -> new Citation(sc.chunk().document().id(), sc.chunk().chunkId(), sc.score()))
                 .toList();
 
+        return Prepared.ready(system, user, nonce, citations);
+    }
+
+    private void logOutputGuard(ActorContext actor, String sessionId, boolean blocked, List<String> reasons) {
+        if (!reasons.isEmpty()) {
+            auditLog.logEvent(actor, "chat.output_guard", Map.of(
+                    "sessionId", sessionId,
+                    "blocked", blocked,
+                    "reasons", reasons
+            ));
+        }
+    }
+
+    private void logResponse(ActorContext actor, ChatCommand command, int citations) {
         auditLog.logEvent(actor, "chat.response", Map.of(
                 "provider", command.provider().name(),
                 "sessionId", command.sessionId(),
-                "citations", citations.size()
+                "citations", citations
         ));
+    }
 
-        return new ChatResult(checked.text(), citations);
+    private record Prepared(boolean refused, String system, String user, String nonce, List<Citation> citations) {
+        static Prepared blocked() {
+            return new Prepared(true, null, null, null, List.of());
+        }
+
+        static Prepared ready(String system, String user, String nonce, List<Citation> citations) {
+            return new Prepared(false, system, user, nonce, citations);
+        }
     }
 
     private static String formatEvidence(String nonce, VectorStorePort.ScoredChunk sc, Set<String> dlpCategories) {

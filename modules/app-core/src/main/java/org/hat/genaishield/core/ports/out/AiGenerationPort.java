@@ -5,12 +5,22 @@ import org.hat.genaishield.core.domain.AiProviderId;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public interface AiGenerationPort {
 
     AiProviderId providerId();
 
     GenerationResult generate(GenerationRequest request);
+
+    /**
+     * Stream the answer as a sequence of deltas. The default emits the whole answer as one
+     * delta, so a provider that cannot stream still works and the streaming path stays safe.
+     * A provider that supports token streaming overrides this.
+     */
+    default Stream<String> generateStream(GenerationRequest request) {
+        return Stream.of(generate(request).content());
+    }
 
     final class GenerationRequest {
         private final String systemPrompt;
