@@ -14,15 +14,25 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class RateLimitingFilter extends OncePerRequestFilter {
 
+    /** Upper bound on memory: beyond it, the caller idle for the longest time is forgotten. */
+    static final int MAX_TRACKED_CALLERS = 10_000;
+
     private final RateLimitProperties props;
-    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> buckets = Collections.synchronizedMap(
+            new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Bucket> eldest) {
+                    return size() > MAX_TRACKED_CALLERS;
+                }
+            });
 
     public RateLimitingFilter(RateLimitProperties props) {
         this.props = props;
@@ -52,6 +62,10 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             response.setContentType("application/json");
             response.getWriter().write("{\"error\":\"rate_limit_exceeded\"}");
         }
+    }
+
+    int trackedCallers() {
+        return buckets.size();
     }
 
     private static Bucket newBucket(long capacityPerMinute) {

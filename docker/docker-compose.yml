@@ -4,10 +4,10 @@ services:
     container_name: genai-shield-pgvector
     environment:
       POSTGRES_DB: genaishield
-      POSTGRES_USER: genaishield
-      POSTGRES_PASSWORD: genaishield
+      POSTGRES_USER: ${GENAISHIELD_DB_USER:-genaishield}
+      POSTGRES_PASSWORD: ${GENAISHIELD_DB_PASSWORD:-genaishield}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgvector_data:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d

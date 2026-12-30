@@ -1,14 +1,25 @@
 package org.hat.genaishield.infra.adapters.out.vector;
 
 import org.hat.genaishield.core.domain.ActorContext;
+import org.hat.genaishield.core.domain.Classification;
+import org.hat.genaishield.core.domain.DocumentRef;
+import org.hat.genaishield.core.domain.SafeIdentifier;
 import org.hat.genaishield.core.ports.out.VectorStorePort;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.Filter;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 
 import java.util.*;
 
 public final class PgVectorStoreAdapter implements VectorStorePort {
+
+    /**
+     * Stored when a document is open to the whole tenant. A row without any role stays invisible.
+     * SafeIdentifier refuses "*", so no caller can send it as a role.
+     */
+    static final String ANY_ROLE = "*";
 
     private final VectorStore vectorStore;
 
@@ -21,12 +32,16 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
         List<Document> docs = new ArrayList<>();
         for (EmbeddedChunk c : chunks) {
             Map<String, Object> md = new HashMap<>();
+            c.metadata().attributes().forEach((k, v) -> {
+                if (!ChunkMetadata.isReserved(k)) md.put(k, v);
+            });
+            // Server-owned keys come last, so nothing can overwrite them.
+            List<String> roles = c.metadata().allowedRoles();
             md.put("tenantId", actor.identity().tenantId());
             md.put("documentId", c.document().id());
             md.put("chunkId", c.chunkId());
-            md.put("allowedRoles", c.metadata().allowedRoles());
+            md.put("allowedRoles", roles.isEmpty() ? List.of(ANY_ROLE) : roles);
             md.put("classification", c.metadata().classification().name());
-            md.putAll(c.metadata().attributes());
 
             // content = chunk text ; metadata = filters + citations
             docs.add(new Document(c.text(), md));
@@ -36,35 +51,67 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
 
     @Override
     public List<ScoredChunk> search(ActorContext actor, VectorQuery query) {
-        // Filter BEFORE ranking (tenant boundary)
-        String filter = "tenantId == '" + actor.identity().tenantId() + "'";
-        if (query.restrictToDocument().isPresent()) {
-            filter += " && documentId == '" + query.restrictToDocument().get().id() + "'";
-        }
-
+        // Filter BEFORE ranking (tenant and role boundary)
         SearchRequest req = SearchRequest.builder()
                 .query(query.queryText())
                 .topK(query.topK())
-                .filterExpression(filter)
+                .filterExpression(filterFor(actor, query))
                 .build();
 
         return vectorStore.similaritySearch(req).stream()
-                .map(d -> {
-                    String docId = String.valueOf(d.getMetadata().getOrDefault("documentId", "unknown"));
-                    String chunkId = String.valueOf(d.getMetadata().getOrDefault("chunkId", "unknown"));
-                    double score = extractScore(d);
-
-                    EmbeddedChunk chunk = new EmbeddedChunk(
-                            new org.hat.genaishield.core.domain.DocumentRef(docId),
-                            chunkId,
-                            d.getText(), // ✅ correct pour ton API
-                            new float[0],
-                            new ChunkMetadata(actor.identity().tenantId(), null, List.of(), Map.of())
-                    );
-                    return new ScoredChunk(chunk, score);
-                })
+                // Second check on what the database really returned
+                .filter(d -> isVisible(actor, d.getMetadata()))
+                .map(d -> toScoredChunk(actor, d))
                 .toList();
+    }
 
+    /** Built as an expression tree, never as text. */
+    static Filter.Expression filterFor(ActorContext actor, VectorQuery query) {
+        FilterExpressionBuilder b = new FilterExpressionBuilder();
+        List<Object> roles = new ArrayList<>(actor.roles());
+        roles.add(ANY_ROLE);
+
+        FilterExpressionBuilder.Op op = b.and(
+                b.eq("tenantId", SafeIdentifier.require(actor.identity().tenantId(), "tenantId")),
+                b.in("allowedRoles", roles)
+        );
+        if (query.restrictToDocument().isPresent()) {
+            op = b.and(op, b.eq("documentId", query.restrictToDocument().get().id()));
+        }
+        return op.build();
+    }
+
+    static boolean isVisible(ActorContext actor, Map<String, Object> md) {
+        if (!actor.identity().tenantId().equals(md.get("tenantId"))) return false;
+        if (!(md.get("documentId") instanceof String id) || !SafeIdentifier.isSafe(id)) return false;
+        List<String> roles = rolesOf(md);
+        return roles.contains(ANY_ROLE) || roles.stream().anyMatch(actor::hasRole);
+    }
+
+    private static ScoredChunk toScoredChunk(ActorContext actor, Document d) {
+        Map<String, Object> md = d.getMetadata();
+        EmbeddedChunk chunk = new EmbeddedChunk(
+                new DocumentRef(String.valueOf(md.get("documentId"))),
+                String.valueOf(md.getOrDefault("chunkId", "unknown")),
+                d.getText(),
+                new float[0],
+                new ChunkMetadata(actor.identity().tenantId(), classificationOf(md), rolesOf(md), Map.of())
+        );
+        return new ScoredChunk(chunk, extractScore(d));
+    }
+
+    private static List<String> rolesOf(Map<String, Object> md) {
+        return md.get("allowedRoles") instanceof Collection<?> c
+                ? c.stream().map(String::valueOf).toList()
+                : List.of();
+    }
+
+    private static Classification classificationOf(Map<String, Object> md) {
+        try {
+            return Classification.valueOf(String.valueOf(md.get("classification")));
+        } catch (IllegalArgumentException e) {
+            return Classification.RESTRICTED;
+        }
     }
 
     private static double extractScore(Document d) {

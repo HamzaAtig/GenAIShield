@@ -1,11 +1,13 @@
 server:
+  # Identity headers are not verified yet: stay on this machine unless you know what you do.
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: 8080
 
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/genaishield
-    username: genaishield
-    password: genaishield
+    username: ${GENAISHIELD_DB_USER:genaishield}
+    password: ${GENAISHIELD_DB_PASSWORD:genaishield}
   sql:
     init:
       mode: never

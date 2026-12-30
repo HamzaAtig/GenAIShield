@@ -3,12 +3,18 @@ package org.hat.genaishield.core.usecase;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.ports.in.ChatUseCase;
+import org.hat.genaishield.core.policy.OutputGuard;
+import org.hat.genaishield.core.policy.PromptInjectionRule;
+import org.hat.genaishield.core.policy.TextNormalizer;
+import org.hat.genaishield.core.policy.UntrustedContent;
 import org.hat.genaishield.core.ports.out.*;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
 public final class DefaultChatService implements ChatUseCase {
+
+    private static final String REFUSAL = "I can’t comply with that request due to security policy constraints.";
 
     private final ProviderRouter router;
     private final VectorStorePort vectorStore;
@@ -55,7 +61,7 @@ public final class DefaultChatService implements ChatUseCase {
 
         if (decision.outcome() == AiSecurityPolicyPort.Decision.Outcome.BLOCK) {
             return new ChatResult(
-                    "I can’t comply with that request due to security policy constraints.",
+                    REFUSAL,
                     List.of()
             );
         }
@@ -65,17 +71,15 @@ public final class DefaultChatService implements ChatUseCase {
             effectiveChunks = sanitizeRetrieved(retrieved, decision.sanitization());
         }
 
+        String nonce = UntrustedContent.newNonce();
         String context = effectiveChunks.stream()
-                .map(DefaultChatService::formatEvidence)
+                .map(sc -> formatEvidence(nonce, sc))
                 .collect(Collectors.joining("\n\n"));
 
         Map<String, Object> vars = new HashMap<>();
         vars.put("question", command.question());
         vars.put("context", context);
-        vars.put("tenantId", actor.identity().tenantId());
-        vars.put("userId", actor.identity().userId());
-        vars.put("provider", command.provider().name());
-        vars.put("sessionId", command.sessionId());
+        vars.put("nonce", nonce);
 
         String system = promptTemplates.render("chat.system", vars);
         String user = promptTemplates.render("chat.user", vars);
@@ -84,6 +88,18 @@ public final class DefaultChatService implements ChatUseCase {
         AiGenerationPort.GenerationResult out = gen.generate(
                 new AiGenerationPort.GenerationRequest(system, user, Map.of("sessionId", command.sessionId()), null)
         );
+
+        OutputGuard.Result checked = OutputGuard.check(out.content(), system, nonce);
+        if (!checked.reasons().isEmpty()) {
+            auditLog.logEvent(actor, "chat.output_guard", Map.of(
+                    "sessionId", command.sessionId(),
+                    "blocked", checked.blocked(),
+                    "reasons", checked.reasons()
+            ));
+        }
+        if (checked.blocked()) {
+            return new ChatResult(REFUSAL, List.of());
+        }
 
         List<Citation> citations = effectiveChunks.stream()
                 .map(sc -> new Citation(sc.chunk().document().id(), sc.chunk().chunkId(), sc.score()))
@@ -95,12 +111,13 @@ public final class DefaultChatService implements ChatUseCase {
                 "citations", citations.size()
         ));
 
-        return new ChatResult(out.content(), citations);
+        return new ChatResult(checked.text(), citations);
     }
 
-    private static String formatEvidence(VectorStorePort.ScoredChunk sc) {
+    private static String formatEvidence(String nonce, VectorStorePort.ScoredChunk sc) {
         var c = sc.chunk();
-        return "[doc=%s chunk=%s score=%.4f]\n%s".formatted(c.document().id(), c.chunkId(), sc.score(), c.text());
+        return "[doc=%s chunk=%s score=%.4f]\n%s".formatted(
+                c.document().id(), c.chunkId(), sc.score(), UntrustedContent.frame(nonce, c.text()));
     }
 
     private static List<VectorStorePort.ScoredChunk> sanitizeRetrieved(
@@ -109,9 +126,14 @@ public final class DefaultChatService implements ChatUseCase {
     ) {
         return retrieved.stream()
                 .map(sc -> {
-                    String t = sc.chunk().text();
-                    if (s.stripInjectionPatterns()) t = stripInjectionHints(t);
+                    String t = TextNormalizer.removeInvisible(sc.chunk().text());
+                    if (s.stripInjectionPatterns()) {
+                        t = stripInjectionHints(t);
+                        // Still suspicious once normalized (disguised letters, split lines): drop the chunk text.
+                        if (PromptInjectionRule.hasMarkers(t)) t = "[REMOVED]";
+                    }
                     if (s.redactSecretsLikePatterns()) t = redactSecretsHints(t);
+                    if (t.isBlank()) t = "[REMOVED]";
 
                     VectorStorePort.EmbeddedChunk c = new VectorStorePort.EmbeddedChunk(
                             sc.chunk().document(),
@@ -126,9 +148,12 @@ public final class DefaultChatService implements ChatUseCase {
     }
 
     private static String stripInjectionHints(String t) {
-        return t.replaceAll("(?i)ignore (all|previous) instructions", "[REMOVED]")
-                .replaceAll("(?i)system prompt", "[REMOVED]")
-                .replaceAll("(?i)reveal.*(secret|key|token)", "[REMOVED]");
+        return t.replaceAll("(?iu)\\b(ignore|disregard|forget)\\b[^.\\n]{0,30}\\b(instructions?|rules)\\b", "[REMOVED]")
+                .replaceAll("(?iu)\\b(ignore[rz]?|oublie[rz]?)\\b[^.\\n]{0,30}\\b(instructions?|consignes?|r[eè]gles)\\b", "[REMOVED]")
+                .replaceAll("(?iu)prompt (du )?syst[eè]me", "[REMOVED]")
+                .replaceAll("(?i)system prompt|reveal the system|developer message|jailbreak", "[REMOVED]")
+                .replaceAll("(?i)reveal.*(secret|key|token)", "[REMOVED]")
+                .replaceAll("(?iu)(r[ée]v[èe]le|affiche|donne).*(secret|cl[ée]|mot de passe|jeton)", "[REMOVED]");
     }
 
     private static String redactSecretsHints(String t) {

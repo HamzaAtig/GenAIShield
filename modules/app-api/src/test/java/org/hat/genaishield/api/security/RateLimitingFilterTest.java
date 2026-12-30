@@ -33,4 +33,15 @@ class RateLimitingFilterTest {
         filter.doFilter(req, res2, chain);
         assertEquals(429, res2.getStatus());
     }
+
+    @Test
+    void memory_stays_bounded_when_the_caller_changes_its_headers() throws ServletException, IOException {
+        RateLimitingFilter filter = new RateLimitingFilter(new RateLimitProperties());
+        for (int i = 0; i < RateLimitingFilter.MAX_TRACKED_CALLERS + 500; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/chat");
+            req.addHeader("X-Tenant-Id", "t" + i);
+            filter.doFilter(req, new MockHttpServletResponse(), (request, response) -> { });
+        }
+        assertEquals(RateLimitingFilter.MAX_TRACKED_CALLERS, filter.trackedCallers());
+    }
 }

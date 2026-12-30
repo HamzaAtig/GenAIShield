@@ -38,6 +38,9 @@ Three mechanisms are combined:
 - Ingest request:
   - `IngestController` sanitizes `attributes` before calling ingest use case.
   - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/java/org/hat/genaishield/api/controller/IngestController.java`
+  - the document text and the file name are anonymized before chunking (`DocumentTextAnonymizer`), so neither the database nor the provider gets the original
+  - this is one way: the original values cannot be restored from the database
+  - in documents, a phone number needs a prefix or grouped digits, so that ordinary figures are kept
 - Prompt behavior:
   - `chat.system.txt` includes explicit rule for anonymized placeholders.
   - File: `/Users/olfaallani/git/GenAIShield/modules/app-api/src/main/resources/prompts/chat.system.txt`
@@ -54,7 +57,7 @@ Annotated field today:
 
 Notes:
 - `documentId` is intentionally not anonymized to keep retrieval restriction semantics intact.
-- `ChatResponse` is output, not input. Output scanning can be added as a next layer.
+- `ChatResponse` is output, not input. It is checked by `OutputGuard`.
 
 ## Action semantics
 
@@ -78,11 +81,10 @@ Note:
 
 Current layer is rule-based and conservative:
 - false positives are possible on number-like text
-- obfuscated content (`k1ll`, `b0mb`) may bypass simple regex scoring
-- does not yet enforce output-side DLP blocking
+- names and postal addresses are not detected
+- the output check covers the system prompt, remote content and secrets, not personal data
 - does not yet keep reversible secure mapping for pseudonyms
 
 Recommended next steps:
-1. Add output scanning before returning response.
-2. Add configurable field-policy registry per endpoint/domain.
-3. Add red-team tests with realistic PII corpora.
+1. Add configurable field-policy registry per endpoint/domain.
+2. Add red-team tests with realistic PII corpora.

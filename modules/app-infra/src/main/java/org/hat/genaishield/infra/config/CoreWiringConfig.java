@@ -192,13 +192,15 @@ public class CoreWiringConfig {
                                                 TextSplitterPort textSplitterPort,
                                                 VectorStorePort vectorStorePort,
                                                 AntivirusScannerPort antivirusScannerPort,
-                                                AuditLogPort auditLogPort) {
+                                                AuditLogPort auditLogPort,
+                                                TextAnonymizerPort textAnonymizerPort) {
         return new DefaultIngestService(
                 router,
                 textSplitterPort,
                 vectorStorePort,
                 antivirusScannerPort,
                 auditLogPort,
+                textAnonymizerPort,
                 10 * 1024 * 1024,
                 Set.of("text/plain", "text/markdown", "application/json"),
                 new TextSplitterPort.SplitConfig(800, 100)

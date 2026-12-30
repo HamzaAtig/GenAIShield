@@ -8,7 +8,7 @@ public final class Identity {
 
     public Identity(String userId, String tenantId) {
         this.userId = requireNonBlank(userId, "userId");
-        this.tenantId = requireNonBlank(tenantId, "tenantId");
+        this.tenantId = SafeIdentifier.require(tenantId, "tenantId");
     }
 
     public String userId() { return userId; }

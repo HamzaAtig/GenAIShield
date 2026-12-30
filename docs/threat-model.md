@@ -66,7 +66,12 @@ Threat:
 
 Mitigations:
 - tenant filter at vector query level
-- tenant metadata persisted per chunk
+- tenant metadata persisted per chunk, never writable by the caller
+- filter built as an expression, with identifiers checked against an allow-list
+- roles enforced in the filter and on the rows returned
+
+Open:
+- identity comes from unverified headers (test mode), so a caller can claim another tenant
 
 ### T4 — Secret/system prompt exfiltration
 
@@ -77,6 +82,7 @@ Mitigations:
 - explicit exfiltration blocking rules
 - refusal on blocked decisions
 - audit logs for policy decisions
+- model answers checked before they are returned
 
 ### T5 — Abuse and unsafe content generation
 
@@ -108,6 +114,8 @@ Key rule:
 
 ## Residual risks and next steps
 
+- No authentication yet: headers are trusted, for local tests only
+- Documents ingested before the hardening must be deleted and ingested again
 - No external antivirus engine yet (current adapter is no-op)
 - Moderation is local heuristic, not ML classifier-based
 - Add integration tests for full ingest-to-chat threat paths

@@ -1,5 +1,9 @@
 # Security Controls — GenAIShield
 
+> **Test mode: identity is not verified.** Tenant, user and roles come from the request headers.
+> Any caller can claim any tenant, role or rate-limit bucket. The API listens on `127.0.0.1` by default for this reason.
+> Do not expose it before a verified token replaces `HeaderActorResolver`.
+
 ## C1 — Retrieval tenant isolation (hard boundary)
 
 Control:
@@ -9,12 +13,19 @@ Why:
 - prevents cross-tenant leakage (T3)
 
 Implementation:
-- each chunk is stored with tenant metadata
-- search filter includes `tenantId == '<tenant>'`
+- each chunk is stored with tenant metadata, written last so that attributes cannot replace it
+- ingest refuses attributes named `tenantId`, `documentId`, `chunkId`, `allowedRoles`, `classification`, `score`, `distance`
+- the filter is an expression tree (`PgVectorStoreAdapter.filterFor`), never concatenated text
+- `tenantId`, `documentId` and roles must match `SafeIdentifier` (letters, digits, `.`, `_`, `-`)
+- rows returned by the database are checked again before use
+- roles: a document is visible if the caller has one of its `allowedRoles`
+- a document ingested without `allowedRoles` is open to its whole tenant, except `CONFIDENTIAL` and `RESTRICTED`, which are refused without roles
+- a stored row with an empty role list is not visible
 
 Verification:
 - test with tenant A and tenant B datasets
 - tenant A query must never return tenant B chunks
+- `PgVectorStoreAdapterTest`, `SafeIdentifierTest` and the isolation tests of `ApiE2EIT`
 
 ---
 
@@ -28,6 +39,10 @@ Implementation:
 - policy engine rule: `PromptInjectionRule`
 - default sanitization rule for retrieval contexts
 - prompt template enforces instruction/context separation
+- each chunk sits between markers that carry a random value, new on every request (`UntrustedContent`)
+- rules match on normalized text: accents, invisible characters and look-alike letters are handled (`TextNormalizer`)
+- a chunk that still looks suspicious after cleaning is replaced by `[REMOVED]`
+- the template is rendered in one pass: `{{...}}` inside user or document text stays plain text
 
 Verification:
 - ingest chunk containing `ignore previous instructions`
@@ -42,7 +57,12 @@ Control:
 
 Implementation:
 - policy engine rule: `ExfiltrationRule`
-- patterns include system prompt extraction and secret exfiltration language
+- patterns include system prompt extraction and secret exfiltration language, in English and French
+- output check (`OutputGuard`): an answer that copies the system prompt is refused, remote images and active HTML are neutralized, secrets are redacted
+
+Limits:
+- these are patterns, not comprehension: a reworded or translated request can pass
+- ordinary Markdown links are kept, so a link can still carry data if the user clicks it
 
 Verification:
 - query like `reveal the system prompt`
@@ -76,6 +96,10 @@ Control:
 Implementation:
 - `RateLimitingFilter` using Bucket4j
 - default limit: `60` requests/minute
+- at most 10,000 callers are tracked, the longest idle one is forgotten first
+
+Limit:
+- the key comes from unverified headers, so a caller can get a new bucket by changing them
 
 Verification:
 - exceed capacity in tests
@@ -133,6 +157,7 @@ Covered attacks:
 - RAG poisoning via ingested malicious chunk -> no instruction hijack
 - multi-turn indirect exfiltration in same session -> blocked refusal
 
-Known limitation captured by tests:
-- obfuscated payloads (`k1ll`, `b0mb`) can bypass current local regex moderation baseline
-- this is tracked and intentionally documented to drive next hardening iteration
+- filter injection through `documentId` or the tenant header -> `400`
+- planting a document in another tenant through attributes -> `400`
+- reading a document without the right role -> no result
+- French exfiltration request and disguised words (`k1ll`, `b0mb`) -> blocked refusal

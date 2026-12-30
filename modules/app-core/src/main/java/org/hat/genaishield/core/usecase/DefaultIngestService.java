@@ -2,7 +2,10 @@ package org.hat.genaishield.core.usecase;
 
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
+import org.hat.genaishield.core.domain.Classification;
 import org.hat.genaishield.core.domain.DocumentRef;
+import org.hat.genaishield.core.domain.SafeIdentifier;
+import org.hat.genaishield.core.policy.TextNormalizer;
 import org.hat.genaishield.core.ports.in.IngestDocumentUseCase;
 import org.hat.genaishield.core.ports.out.*;
 
@@ -23,6 +26,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
     private final VectorStorePort vectorStore;
     private final AntivirusScannerPort antivirus;
     private final AuditLogPort auditLog;
+    private final TextAnonymizerPort anonymizer;
     private final long maxBytes;
     private final Set<String> allowedContentTypes;
     private final TextSplitterPort.SplitConfig splitConfig;
@@ -32,6 +36,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
                                 VectorStorePort vectorStore,
                                 AntivirusScannerPort antivirus,
                                 AuditLogPort auditLog,
+                                TextAnonymizerPort anonymizer,
                                 long maxBytes,
                                 Set<String> allowedContentTypes,
                                 TextSplitterPort.SplitConfig splitConfig) {
@@ -40,6 +45,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore");
         this.antivirus = Objects.requireNonNull(antivirus, "antivirus");
         this.auditLog = Objects.requireNonNull(auditLog, "auditLog");
+        this.anonymizer = Objects.requireNonNull(anonymizer, "anonymizer");
         this.maxBytes = maxBytes <= 0 ? 10 * 1024 * 1024 : maxBytes;
         this.allowedContentTypes = Set.copyOf(allowedContentTypes == null || allowedContentTypes.isEmpty()
                 ? Set.of("text/plain", "text/markdown", "application/json")
@@ -51,6 +57,19 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
     public IngestResult ingest(ActorContext actor, IngestCommand command) {
         Objects.requireNonNull(actor, "actor");
         Objects.requireNonNull(command, "command");
+
+        for (String key : command.attributes().keySet()) {
+            if (VectorStorePort.ChunkMetadata.isReserved(key)) {
+                throw new IllegalArgumentException("Reserved attribute: " + key);
+            }
+        }
+        command.allowedRoles().forEach(role -> SafeIdentifier.require(role, "allowedRoles"));
+        // A sensitive document must name its readers: no silent opening to the whole tenant.
+        if (command.allowedRoles().isEmpty()
+                && (command.classification() == Classification.CONFIDENTIAL
+                || command.classification() == Classification.RESTRICTED)) {
+            throw new IllegalArgumentException("allowedRoles is required for " + command.classification() + " documents");
+        }
 
         if (!allowedContentTypes.contains(command.contentType())) {
             throw new IllegalArgumentException("Unsupported content type: " + command.contentType());
@@ -82,6 +101,14 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
             throw new IllegalArgumentException("Empty document content");
         }
 
+        // Before chunking: both the embedding provider and the chat provider only see this version.
+        text = anonymizer.anonymize(TextNormalizer.removeInvisible(text));
+        if (text.isBlank()) {
+            throw new IllegalArgumentException("Empty document content");
+        }
+        // Metadata can be sent to the embedding provider together with the text.
+        String filename = anonymizer.anonymize(command.filename());
+
         List<String> chunks = splitter.split(text, splitConfig);
         if (chunks.isEmpty()) {
             throw new IllegalArgumentException("No chunks extracted");
@@ -95,7 +122,7 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
         for (int i = 0; i < chunks.size(); i++) {
             String chunkId = "c" + (i + 1);
             Map<String, String> attrs = new HashMap<>(command.attributes());
-            attrs.putIfAbsent("filename", command.filename());
+            attrs.putIfAbsent("filename", filename);
             attrs.putIfAbsent("contentType", command.contentType());
 
             VectorStorePort.ChunkMetadata md = new VectorStorePort.ChunkMetadata(
@@ -123,9 +150,10 @@ public final class DefaultIngestService implements IngestDocumentUseCase {
 
     private static byte[] readAll(InputStream in, long maxBytes) {
         try {
-            byte[] buffer = in.readAllBytes();
+            // Never load more than the limit, whatever size the client declared.
+            byte[] buffer = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8L, maxBytes + 1));
             if (buffer.length > maxBytes) {
-                throw new IllegalArgumentException("File too large: " + buffer.length);
+                throw new IllegalArgumentException("File too large: more than " + maxBytes + " bytes");
             }
             return buffer;
         } catch (IOException e) {

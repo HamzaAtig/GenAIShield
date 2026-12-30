@@ -1,5 +1,6 @@
 package org.hat.genaishield.core.usecase;
 
+import org.hat.genaishield.core.domain.Classification;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.domain.Identity;
@@ -25,6 +26,7 @@ class DefaultIngestServiceTest {
                 vectorStore,
                 (a, r) -> new AntivirusScannerPort.ScanResult(AntivirusScannerPort.ScanResult.Verdict.CLEAN, null),
                 (a, e, d) -> {},
+                t -> t,
                 1024 * 1024,
                 Set.of("text/plain"),
                 new TextSplitterPort.SplitConfig(10, 0)
@@ -44,6 +46,52 @@ class DefaultIngestServiceTest {
         var res = ingest.ingest(actor, cmd);
         assertNotNull(res.document());
         assertFalse(vectorStore.upserted.isEmpty());
+    }
+
+    @Test
+    void refuses_attributes_that_name_a_server_owned_key() {
+        for (String key : List.of("tenantId", "TENANTID", " allowedRoles", "documentId", "classification")) {
+            var store = new InMemoryVectorStore();
+            assertThrows(IllegalArgumentException.class, () -> ingest(store, t -> t, Classification.INTERNAL,
+                    List.of(), Map.of(key, "victim"), "doc.txt", "hello"));
+            assertTrue(store.upserted.isEmpty());
+        }
+    }
+
+    @Test
+    void sensitive_documents_must_name_their_readers() {
+        for (var c : List.of(Classification.CONFIDENTIAL, Classification.RESTRICTED)) {
+            var store = new InMemoryVectorStore();
+            assertThrows(IllegalArgumentException.class, () -> ingest(store, t -> t, c, List.of(), Map.of(), "doc.txt", "hello"));
+            ingest(store, t -> t, c, List.of("HR"), Map.of(), "doc.txt", "hello");
+            assertEquals(List.of("HR"), store.upserted.get(0).metadata().allowedRoles());
+        }
+    }
+
+    @Test
+    void only_anonymized_text_is_stored() {
+        var store = new InMemoryVectorStore();
+        ingest(store, t -> t.replace("john@example.com", "[EMAIL]"), Classification.INTERNAL, List.of(), Map.of(),
+                "john@example.com.txt", "contact jo\u200Bhn@example.com");
+        assertEquals("contact [EMAIL]", store.upserted.get(0).text());
+        assertEquals("[EMAIL].txt", store.upserted.get(0).metadata().attributes().get("filename"));
+    }
+
+    @Test
+    void refuses_a_file_larger_than_declared() {
+        assertThrows(IllegalArgumentException.class, () -> ingest(new InMemoryVectorStore(), t -> t,
+                Classification.INTERNAL, List.of(), Map.of(), "doc.txt", "x".repeat(2000)));
+    }
+
+    private static void ingest(InMemoryVectorStore store, TextAnonymizerPort anonymizer, Classification classification,
+                               List<String> roles, Map<String, String> attributes, String filename, String text) {
+        new DefaultIngestService(
+                providerId -> new DummyEmbedding(), new DummySplitter(), store,
+                (a, r) -> new AntivirusScannerPort.ScanResult(AntivirusScannerPort.ScanResult.Verdict.CLEAN, null),
+                (a, e, d) -> {}, anonymizer, 1024, Set.of("text/plain"), new TextSplitterPort.SplitConfig(800, 0)
+        ).ingest(new ActorContext(new Identity("u1", "t1"), Set.of("USER")), new IngestDocumentUseCase.IngestCommand(
+                filename, "text/plain", 5, AiProviderId.MISTRAL, classification, roles, attributes,
+                new ByteArrayInputStream(text.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     }
 
     static final class DummyEmbedding implements EmbeddingPort {

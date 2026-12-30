@@ -15,12 +15,12 @@ public final class JsonAuditLogAdapter implements AuditLogPort {
 
     @Override
     public void logEvent(ActorContext actor, String eventType, Map<String, Object> data) {
-        Map<String, Object> payload = new HashMap<>();
+        // Event data first: it can never replace the identity fields.
+        Map<String, Object> payload = new HashMap<>(data == null ? Map.of() : data);
         payload.put("eventType", eventType);
         payload.put("tenantId", actor.identity().tenantId());
         payload.put("userId", actor.identity().userId());
         payload.put("roles", actor.roles());
-        if (data != null) payload.putAll(data);
 
         AUDIT.info("audit",
                 StructuredArguments.entries(payload)

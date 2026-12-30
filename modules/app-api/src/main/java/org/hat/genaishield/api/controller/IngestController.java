@@ -4,10 +4,10 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.hat.genaishield.api.dto.IngestResponse;
 import org.hat.genaishield.api.privacy.SensitiveDataSanitizer;
+import org.hat.genaishield.api.security.HeaderActorResolver;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.domain.Classification;
-import org.hat.genaishield.core.domain.Identity;
 import org.hat.genaishield.core.ports.in.IngestDocumentUseCase;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -17,7 +17,6 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/ingest")
@@ -43,10 +42,7 @@ public class IngestController {
                                  @RequestHeader(value = "X-User-Id", defaultValue = "demo-user") String userId,
                                  @RequestHeader(value = "X-Roles", defaultValue = "USER") String rolesCsv) throws IOException {
 
-        ActorContext actor = new ActorContext(
-                new Identity(userId, tenantId),
-                Set.of(rolesCsv.split(","))
-        );
+        ActorContext actor = HeaderActorResolver.resolve(tenantId, userId, rolesCsv);
 
         List<String> allowedRoles = allowedRolesCsv == null || allowedRolesCsv.isBlank()
                 ? List.of()

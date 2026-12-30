@@ -6,8 +6,12 @@ import org.springframework.util.StreamUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ClasspathPromptTemplateAdapter implements PromptTemplatePort {
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{(\\w+)}}");
 
     private final String basePath;
 
@@ -33,13 +37,14 @@ public class ClasspathPromptTemplateAdapter implements PromptTemplatePort {
         }
     }
 
-    private String applyVariables(String raw, Map<String, Object> variables) {
+    /** Single pass: an inserted value is never scanned again, so "{{...}}" in user text stays plain text. */
+    static String applyVariables(String raw, Map<String, Object> variables) {
         if (variables == null || variables.isEmpty()) return raw;
-        String out = raw;
-        for (Map.Entry<String, Object> e : variables.entrySet()) {
-            String key = "{{" + e.getKey() + "}}";
-            out = out.replace(key, e.getValue() == null ? "" : String.valueOf(e.getValue()));
-        }
-        return out;
+        return PLACEHOLDER.matcher(raw).replaceAll(m -> {
+            String name = m.group(1);
+            if (!variables.containsKey(name)) return Matcher.quoteReplacement(m.group());
+            Object value = variables.get(name);
+            return Matcher.quoteReplacement(value == null ? "" : String.valueOf(value));
+        });
     }
 }

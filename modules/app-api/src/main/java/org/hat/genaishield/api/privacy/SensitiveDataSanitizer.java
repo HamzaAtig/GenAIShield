@@ -16,9 +16,14 @@ public class SensitiveDataSanitizer {
 
     private static final Pattern EMAIL = Pattern.compile("([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})");
     private static final Pattern PHONE = Pattern.compile("(?<!\\w)(?:\\+\\d{1,3}[ -]?)?(?:\\(?\\d{2,4}\\)?[ -]?)?\\d{3,4}[ -]?\\d{3,4}(?!\\w)");
-    private static final Pattern IBAN = Pattern.compile("\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b");
+    // Written with a prefix or grouped digits. Plain numbers are left alone: a document is not reversible.
+    private static final Pattern PHONE_STRICT = Pattern.compile("(?<![\\w.])(?:"
+            + "(?:\\+|00)\\d{1,3}(?:[ .-]?\\(?\\d{1,4}\\)?){2,6}"
+            + "|0\\d(?:[ .-]?\\d{2}){4}"
+            + "|\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4})(?!\\w)");
+    private static final Pattern IBAN = Pattern.compile("\\b[A-Z]{2}\\d{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)\\b");
     private static final Pattern CARD = Pattern.compile("\\b(?:\\d[ -]*?){13,19}\\b");
-    private static final Pattern API_KEY = Pattern.compile("(?i)\\b(api[_-]?key|token|secret|password)\\b\\s*[:=]\\s*\\S+");
+    private static final Pattern API_KEY = Pattern.compile("(?i)\\b(api[_-]?key|token|secret|password|mot de passe)\\b\\s*[:=]\\s*\\S+");
 
     public record SanitizationResult<T>(T value, AnonymizationContext context) {}
 
@@ -64,11 +69,23 @@ public class SensitiveDataSanitizer {
         if (text == null || text.isBlank()) return text;
         String out = text;
         out = replaceWithTokenOrLiteral(out, EMAIL, SensitiveType.EMAIL, "[EMAIL]", context);
-        out = replaceWithTokenOrLiteral(out, PHONE, SensitiveType.PHONE, "[PHONE]", context);
+        // Longest formats first: the phone rule would otherwise mask only a part of a card number.
         out = replaceWithTokenOrLiteral(out, IBAN, SensitiveType.IBAN, "[IBAN]", context);
         out = replaceWithTokenOrLiteral(out, CARD, SensitiveType.CARD_PAN, "[CARD_PAN]", context);
+        out = replaceWithTokenOrLiteral(out, PHONE_STRICT, SensitiveType.PHONE, "[PHONE]", context);
+        out = replaceWithTokenOrLiteral(out, PHONE, SensitiveType.PHONE, "[PHONE]", context);
         out = replaceWithTokenOrLiteral(out, API_KEY, SensitiveType.API_KEY, "[SECRET]", context);
         return out;
+    }
+
+    /** For stored documents: one way, and careful with ordinary figures. */
+    public String sanitizeDocument(String text) {
+        if (text == null || text.isBlank()) return text;
+        String out = API_KEY.matcher(text).replaceAll("[SECRET]");
+        out = EMAIL.matcher(out).replaceAll("[EMAIL]");
+        out = IBAN.matcher(out).replaceAll("[IBAN]");
+        out = CARD.matcher(out).replaceAll("[CARD_PAN]");
+        return PHONE_STRICT.matcher(out).replaceAll("[PHONE]");
     }
 
     private String sanitizeValue(String value, SensitiveType type, SensitiveAction action, AnonymizationContext context) {

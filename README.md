@@ -2,6 +2,10 @@
 
 GenAIShield is a security-by-design GenAI backend for regulated environments (banking, finance, enterprise systems).
 
+> **Test mode: identity is not verified.** Tenant, user and roles come from the request headers.
+> Any caller can claim any tenant, role or rate-limit bucket. The API listens on `127.0.0.1` by default for this reason.
+> Do not expose it before a verified token replaces `HeaderActorResolver`.
+
 ## What it provides
 
 - Multi-provider routing (Mistral, Ollama)
@@ -35,7 +39,8 @@ Core rule: business logic depends on ports only, not on provider SDKs.
 
 ## Security highlights
 
-- Tenant filter enforced at vector query level
+- Tenant and role filter enforced at vector query level, then checked again on the rows returned
+- Server-owned metadata cannot be set through ingest attributes
 - Prompt-injection hardening (retrieved context treated as untrusted)
 - Exfiltration blocking (system prompt/secrets extraction attempts)
 - Local moderation scoring integrated in policy decisions
@@ -43,7 +48,8 @@ Core rule: business logic depends on ports only, not on provider SDKs.
 - Request throttling with Bucket4j
 - Audit trail as structured JSON logs (`logs/audit.log`)
 - Correlation ID echo in responses + MDC enrichment in logs
-- Annotation-driven and regex-based input anonymization
+- Annotation-driven and regex-based input anonymization, for questions and ingested documents
+- Model answers checked before they are returned
 
 ## Quickstart
 
@@ -98,7 +104,8 @@ Coverage includes:
 - rate-limiting behavior (`429`)
 - exfiltration and moderation attack attempts
 - RAG poisoning scenario
-- obfuscated payload baseline (documents current regex limitation)
+- filter injection, metadata poisoning, role enforcement, document anonymization
+- French and disguised payloads
 
 ## Documentation
 

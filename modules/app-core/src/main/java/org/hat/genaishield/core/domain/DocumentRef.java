@@ -6,16 +6,11 @@ public final class DocumentRef {
     private final String documentId;
 
     public DocumentRef(String documentId) {
-        this.documentId = requireNonBlank(documentId, "documentId");
+        this.documentId = SafeIdentifier.require(documentId, "documentId");
     }
 
     public String id() {
         return documentId;
-    }
-
-    private static String requireNonBlank(String v, String name) {
-        if (v == null || v.isBlank()) throw new IllegalArgumentException(name + " must be non-blank");
-        return v;
     }
 
     @Override

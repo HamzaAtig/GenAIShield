@@ -107,6 +107,13 @@ Health check:
 curl http://localhost:8080/actuator/health
 ```
 
+The API and PostgreSQL listen on `127.0.0.1` only. To change the database password, set `GENAISHIELD_DB_PASSWORD`
+before the first `docker compose up` and before starting the API. The default password is for local tests.
+
+> **Test mode: identity is not verified.** Tenant, user and roles come from the request headers.
+> Any caller can claim any tenant, role or rate-limit bucket. The API listens on `127.0.0.1` by default for this reason.
+> Do not expose it before a verified token replaces `HeaderActorResolver`.
+
 ## 7) Smoke tests
 
 Chat:

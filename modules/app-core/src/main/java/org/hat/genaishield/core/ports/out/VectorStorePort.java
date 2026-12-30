@@ -5,9 +5,11 @@ import org.hat.genaishield.core.domain.Classification;
 import org.hat.genaishield.core.domain.DocumentRef;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 public interface VectorStorePort {
 
@@ -57,6 +59,14 @@ public interface VectorStorePort {
     }
 
     final class ChunkMetadata {
+        /** Keys owned by the server. A caller must never be able to set them through attributes. */
+        private static final Set<String> RESERVED = Set.of(
+                "tenantid", "documentid", "chunkid", "allowedroles", "classification", "score", "distance");
+
+        public static boolean isReserved(String attribute) {
+            return attribute != null && RESERVED.contains(attribute.trim().toLowerCase(Locale.ROOT));
+        }
+
         private final String tenantId;
         private final Classification classification;
         private final List<String> allowedRoles;

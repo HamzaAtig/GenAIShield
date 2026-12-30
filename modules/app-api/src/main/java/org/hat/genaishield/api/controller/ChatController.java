@@ -3,14 +3,13 @@ package org.hat.genaishield.api.controller;
 import org.hat.genaishield.api.dto.ChatRequest;
 import org.hat.genaishield.api.dto.ChatResponse;
 import org.hat.genaishield.api.privacy.SensitiveDataSanitizer;
+import org.hat.genaishield.api.security.HeaderActorResolver;
 import org.hat.genaishield.core.domain.ActorContext;
 import org.hat.genaishield.core.domain.AiProviderId;
 import org.hat.genaishield.core.domain.DocumentRef;
-import org.hat.genaishield.core.domain.Identity;
 import org.hat.genaishield.core.ports.in.ChatUseCase;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/chat")
@@ -32,10 +31,7 @@ public class ChatController {
         SensitiveDataSanitizer.SanitizationResult<ChatRequest> sanitized = sanitizer.sanitizeAnnotatedWithContext(req);
         ChatRequest sanitizedReq = sanitized.value();
 
-        ActorContext actor = new ActorContext(
-                new Identity(userId, tenantId),
-                Set.of(rolesCsv.split(","))
-        );
+        ActorContext actor = HeaderActorResolver.resolve(tenantId, userId, rolesCsv);
 
         var cmd = new ChatUseCase.ChatCommand(
                 sanitizedReq.sessionId == null ? "default" : sanitizedReq.sessionId,
