@@ -49,7 +49,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,sentinel,tenantpolicy,audit
+        include: health,info,metrics,prometheus,sentinel,tenantpolicy,audit,tenantquota
 
 security:
   rate-limit:

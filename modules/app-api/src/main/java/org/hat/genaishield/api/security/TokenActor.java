@@ -44,4 +44,12 @@ public final class TokenActor {
                 ? Optional.of("account:" + t.getToken().getClaimAsString(TENANT_CLAIM) + "/" + t.getToken().getSubject())
                 : Optional.empty();
     }
+
+    /** Tenant of the authenticated caller, empty when the request carries no valid token. */
+    public static Optional<String> currentTenant() {
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        return a instanceof JwtAuthenticationToken t
+                ? Optional.ofNullable(t.getToken().getClaimAsString(TENANT_CLAIM))
+                : Optional.empty();
+    }
 }

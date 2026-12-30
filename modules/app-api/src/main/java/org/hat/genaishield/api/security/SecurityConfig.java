@@ -35,13 +35,16 @@ public class SecurityConfig implements WebMvcConfigurer {
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, RateLimitProperties limits, SentinelProperties sentinelProps,
                                     ThreatMonitor monitor, Honeytokens honeytokens, AuditLogPort audit,
-                                    MeterRegistry metrics) throws Exception {
+                                    MeterRegistry metrics,
+                                    org.hat.genaishield.core.ports.out.TenantQuotaRegistry quotaRegistry) throws Exception {
         // Not declared as beans: Spring Boot would also run them outside of this chain.
         SentinelFilter sentinel = new SentinelFilter(sentinelProps, monitor, honeytokens, audit, metrics);
         RateLimitingFilter perAddress = new RateLimitingFilter("rateLimitPerAddress",
                 limits.getAddressCapacityPerMinute(), r -> Optional.of(CallerKey.of(r.getRemoteAddr())));
         RateLimitingFilter perAccount = new RateLimitingFilter("rateLimitPerAccount",
                 limits.getCapacityPerMinute(), r -> TokenActor.currentAccount());
+        TenantQuotaFilter tenantQuota = new TenantQuotaFilter("tenantQuota",
+                new TenantQuotaLimiter(quotaRegistry, java.time.Clock.systemUTC()));
 
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(token -> TokenActor.roles(token).stream()
@@ -74,6 +77,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                 .addFilterBefore(perAddress, BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(sentinel.accountGate(), BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(perAccount, BearerTokenAuthenticationFilter.class)
+                .addFilterAfter(tenantQuota, BearerTokenAuthenticationFilter.class)
                 .build();
     }
 
