@@ -14,4 +14,6 @@ if [ ! -s .env ]; then
   python3 -I seed.py documents
 else
   docker compose up -d --no-build
+  # A campaign that is started again: the containers come back by themselves, the issuer last.
+  python3 -I seed.py wait
 fi

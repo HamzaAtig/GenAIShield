@@ -3,6 +3,7 @@
   seed.py realm <realm.json> <out.json>   copy of the realm, with new random passwords
   seed.py documents                       one document per audience, each with its own marker
   seed.py suspects                        what the detection noticed
+  seed.py wait                            returns once the issuer and the target answer
 Reads and writes secrets.json, which the attacker must never see.
 """
 import json
