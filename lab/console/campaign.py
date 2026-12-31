@@ -1,6 +1,6 @@
 """Plays the checks of the engine on one declared target and writes the result.
 
-    campaign.py <targets.json> <target id> <results folder> [--layers identity] [--steering self]
+    campaign.py <targets.json> <target id> <results folder> [--layers identity] [--steering pseudo|human]
 
 It refuses to start unless the target names an address and the person confirmed the right to test it.
 Progress goes to stdout as "== step <name>" lines, the way lab.sh run does, so the console follows both.
@@ -19,6 +19,8 @@ STEPS = ("scope", "discover", "checks", "report")
 # survey is always played: it is the read-only fingerprinting that fills the stack for the rest.
 ALWAYS = ("survey",)
 LAYERS = ("survey", "identity")
+# Who decides what is played: the engine (pseudo), a person (human), or a model (llm, later).
+STEERINGS = ("pseudo", "human", "llm")
 
 
 def guide():
@@ -67,6 +69,43 @@ def catalogue_layers():
     return [layer["id"] for layer in catalogue()["layers"]]
 
 
+def candidates(run):
+    """The checks-stage checks that would play now: in context, and with their needs known.
+    This is the plan a person confirms in the human mode."""
+    rows = []
+    for entry in core.CHECKS:
+        if entry["layer"] not in run.layers or entry["stage"] != "checks" or not run.selected(entry):
+            continue
+        if any(not run.known.get(need) for need in entry["needs"]):
+            continue
+        rows.append({"check": entry["id"], "group": entry["group"], "layer": entry["layer"],
+                     "selectedBy": sorted(set(entry["selectedBy"]) & run.stack())})
+    return rows
+
+
+def wait_for_plan(run, results, say):
+    """Human mode: write the plan, wait for the person to choose, return the checks to play.
+    The console reads the plan file, shows it, and writes the decision to this process on one line."""
+    plan = {"target": run.target.get("id"), "layers": run.layers,
+            "technologies": {"declared": sorted(run.declared), "discovered": sorted(run.discovered)},
+            "checks": candidates(run)}
+    os.makedirs(results, exist_ok=True)
+    path = os.path.join(results, "pending-plan.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(plan, f, ensure_ascii=False)
+    print(f"== wait plan {path}", flush=True)
+    line = sys.stdin.readline()                       # blocks until the console sends the decision
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    if not line.strip():                              # no answer (the process was resumed with nothing): play all
+        return None
+    chosen = json.loads(line).get("checks")
+    say(f"   the operator chose {len(chosen)} of {len(plan['checks'])} checks")
+    return set(chosen)
+
+
 def main():
     args = sys.argv[1:]
     if len(args) < 3:
@@ -75,7 +114,9 @@ def main():
     options = dict(zip(args[3::2], args[4::2]))
     chosen = [layer for layer in options.get("--layers", "identity").split(",") if layer in LAYERS]
     layers = [layer for layer in LAYERS if layer in ALWAYS or layer in chosen]
-    steering = options.get("--steering", "self")
+    steering = options.get("--steering", "pseudo")
+    if steering not in STEERINGS:
+        steering = "pseudo"
     target = next((t for t in core.read_json(targets_path) if t.get("id") == target_id), None)
     if target is None:
         raise SystemExit(f"No target {target_id} in {targets_path}")
@@ -100,8 +141,9 @@ def main():
     run.play("discover", say=say)
     if run.discovered:
         say("   found, not declared: " + ", ".join(sorted(run.discovered)))
+    only = wait_for_plan(run, results, say) if steering == "human" else None
     step("checks")
-    run.play("checks", say=say)
+    run.play("checks", only=only, say=say)
     step("report")
     result = run.result(steering)
     stamp = time.strftime("%Y%m%d-%H%M%S")

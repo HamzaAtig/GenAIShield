@@ -412,7 +412,7 @@ export default function RunReport() {
         {run.campaign ? <>
           <Field label={t("draft.target")}><SubjectText run={run} /></Field>
           <Field label={t("context.layers")}>{run.campaign.layers.map((layer) => guide.layer(layer)).join(", ")}</Field>
-          <Field label={t("draft.steering")}>{t(run.campaign.steering === "human" ? "steer.hitl" : "steer.auto")}</Field>
+          <Field label={t("draft.steering")}>{t(run.campaign.steering === "human" ? "steer.hitl" : run.campaign.steering === "llm" ? "steer.llm" : "steer.auto")}</Field>
           <Field label={t("context.duration")}>{duration(run.duration, lang)} · {t("context.requests", { n: run.campaign.requests })}</Field>
         </> : <>
           <Field label={t("common.version")}><SubjectText run={run} /></Field>

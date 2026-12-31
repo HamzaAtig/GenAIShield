@@ -89,9 +89,15 @@ export interface GuideLang {
 export interface Guides { en: GuideLang; fr: GuideLang }
 
 export type StepState = "pending" | "running" | "done" | "failed" | "stopped";
+export interface PlanProposalRow { check: string; group: string; layer: string; selectedBy: string[] }
+export interface PlanProposal {
+  target: string; layers: string[];
+  technologies: { declared: string[]; discovered: string[] };
+  checks: PlanProposalRow[];
+}
 export interface LaunchState {
   run: {
-    state: "idle" | "running" | "done" | "failed" | "stopped";
+    state: "idle" | "running" | "waiting" | "done" | "failed" | "stopped";
     kind: "battery" | "campaign";
     target: { id: string; name: string } | null;
     startedAt: string | null;
@@ -99,6 +105,7 @@ export interface LaunchState {
     resultId: string | null;
     exitCode: number | null;
     steps: { name: string; state: StepState; seconds: number | null }[];
+    plan: PlanProposal | null;
     log: string[];
   };
   lab: {

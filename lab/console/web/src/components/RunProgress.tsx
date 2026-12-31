@@ -14,7 +14,7 @@ const STEP_LOOK: Record<StepState, { kind: MarkKind; tone: Tone }> = {
   stopped: { kind: "dash", tone: "muted" },
 };
 const STATE_TONE: Record<LaunchState["run"]["state"], Tone> = {
-  idle: "muted", running: "human", done: "success", failed: "danger", stopped: "warn",
+  idle: "muted", running: "human", waiting: "warn", done: "success", failed: "danger", stopped: "warn",
 };
 
 /** The steps of the test that runs, or of the last one, and the way to its result. */

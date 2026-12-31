@@ -24,10 +24,19 @@ export default function CampaignLaunch({ run, onChanged }: { run: LaunchState["r
   const { targets, loaded } = useTargets();
   const ready = targets.filter((target) => missing(target).length === 0);
   const [chosen, setChosen] = useState("");
+  const [steering, setSteering] = useState<"pseudo" | "human">("pseudo");
+  const [picked, setPicked] = useState<Set<string> | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mine = run.kind === "campaign";
   const running = run.state === "running";
+  const waiting = mine && run.state === "waiting" && Boolean(run.plan);
+
+  // When the human mode pauses, start with every proposed check chosen; clear it when it resumes.
+  useEffect(() => {
+    if (waiting && run.plan && picked === null) setPicked(new Set(run.plan.checks.map((row) => row.check)));
+    if (!waiting && picked !== null) setPicked(null);
+  }, [waiting, run.plan, picked]);
 
   useEffect(() => {
     if (!chosen && ready.length) setChosen(mine && run.target ? run.target.id : ready[0].id);
@@ -40,13 +49,24 @@ export default function CampaignLaunch({ run, onChanged }: { run: LaunchState["r
     setBusy(true);
     setMessage(null);
     try {
-      await post("/api/launch", { mode: "campaign", target: target.id });
+      await post("/api/launch", { mode: "campaign", target: target.id, steering });
     } catch (e) {
       setMessage(t(`campaign.error.${e instanceof ApiError && ERRORS.includes(e.code) ? e.code : "other"}` as MessageKey));
     }
     await onChanged();
     setBusy(false);
   };
+  const decide = async () => {
+    setBusy(true);
+    await post("/api/launch/decide", { checks: [...(picked ?? [])] }).catch(() => undefined);
+    await onChanged();
+    setBusy(false);
+  };
+  const toggle = (check: string) => setPicked((set) => {
+    const next = new Set(set ?? []);
+    next.has(check) ? next.delete(check) : next.add(check);
+    return next;
+  });
   const stop = async () => {
     if (!window.confirm(t("campaign.stop.confirm"))) return;
     setBusy(true);
@@ -91,24 +111,68 @@ export default function CampaignLaunch({ run, onChanged }: { run: LaunchState["r
             )}
             <Link to="/targets" className="block text-xs underline text-lab-ink2 hover:text-lab-ink">{t("draft.target.manage")}</Link>
             {plan && (
-              <div className="pt-3 border-t border-lab-border space-y-1">
+              <div className="pt-3 border-t border-lab-border space-y-2">
                 <div><span className="text-lab-muted">{t("campaign.layers.written")} : </span><span className="text-lab-ink">{written.join(", ")}</span></div>
                 <div className="text-xs text-lab-muted">{t("campaign.layers.later")} : {later.join(", ")}</div>
-                <div className="text-lab-ink2">{t("steer.auto")}. {t("campaign.rules", { rate: target?.maxRate || "5" })}</div>
+                <div>
+                  <div className="text-xs text-lab-muted mb-1">{t("draft.steering")}</div>
+                  <div className="flex border border-lab-border rounded overflow-hidden w-fit" role="group">
+                    {(["pseudo", "human"] as const).map((mode) => (
+                      <button key={mode} type="button" disabled={running || waiting}
+                              onClick={() => setSteering(mode)}
+                              className={`px-3 py-1 text-sm ${steering === mode ? "bg-lab-surface text-lab-ink" : "text-lab-ink2 hover:bg-lab-surface"}`}>
+                        {t(mode === "pseudo" ? "steer.auto" : "steer.hitl")}
+                      </button>
+                    ))}
+                    <span className="px-3 py-1 text-sm text-lab-muted border-l border-lab-border cursor-not-allowed">
+                      {t("steer.llm")} <span className="text-xs">({t("steer.soon")})</span>
+                    </span>
+                  </div>
+                  <div className="text-xs text-lab-muted mt-1">{t(steering === "pseudo" ? "steer.auto.text" : "steer.hitl.text")}</div>
+                </div>
+                <div className="text-lab-ink2 text-xs">{t("campaign.rules", { rate: target?.maxRate || "5" })}</div>
               </div>
             )}
             {plan?.blocked && <Notice tone="danger">{t(`campaign.error.${plan.blocked}` as MessageKey)}</Notice>}
             {message && <Notice tone="danger">{message}</Notice>}
             <div className="flex items-center gap-2 pt-1">
-              {running && mine
+              {(running || waiting) && mine
                 ? <Button tone="danger" onClick={stop} disabled={busy}><Square size={14} aria-hidden="true" />{t("launch.stop")}</Button>
-                : <Button tone="primary" onClick={start} disabled={busy || running || !target || Boolean(plan?.blocked)}><Play size={14} aria-hidden="true" />{t("launch.start")}</Button>}
+                : <Button tone="primary" onClick={start} disabled={busy || running || waiting || !target || Boolean(plan?.blocked)}><Play size={14} aria-hidden="true" />{t("launch.start")}</Button>}
             </div>
           </div>
         </Panel>
 
         {mine ? <RunProgress run={run} /> : <Panel title={t("launch.progress")}><Notice tone="muted">{t("campaign.state.idle")}</Notice></Panel>}
       </div>
+
+      {waiting && run.plan && (
+        <Panel title={t("campaign.wait.title")} hint={t("campaign.wait.hint")} className="mt-4 border-lab-ink">
+          <div className="text-sm text-lab-muted mb-2">
+            {t("campaign.wait.tech")} : <span className="text-lab-ink">
+              {[...run.plan.technologies.declared, ...run.plan.technologies.discovered].map(label).join(", ")}</span>
+          </div>
+          <ul className="divide-y divide-lab-border">
+            {run.plan.checks.map((row) => {
+              const group = guide.group(row.group);
+              return (
+                <li key={row.check} className="py-2 flex items-start gap-2">
+                  <input type="checkbox" className="mt-1" checked={picked?.has(row.check) ?? false}
+                         onChange={() => toggle(row.check)} aria-label={group.title} />
+                  <div className="min-w-0">
+                    <div className="text-lab-ink">{group.title} <span className="text-xs text-lab-muted">· {guide.layer(row.layer)}</span></div>
+                    <div className="text-xs text-lab-muted">{group.how}</div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex items-center gap-3 pt-3">
+            <Button tone="primary" onClick={decide} disabled={busy}><Play size={14} aria-hidden="true" />{t("campaign.wait.confirm")}</Button>
+            <span className="text-xs text-lab-muted">{t("campaign.wait.chosen", { n: picked?.size ?? 0, total: run.plan.checks.length })}</span>
+          </div>
+        </Panel>
+      )}
 
       {plan && (
         <Panel title={t("campaign.plan")} hint={t("campaign.plan.hint")} className="mt-4">

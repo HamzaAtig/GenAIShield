@@ -405,7 +405,7 @@ class Launcher:
     def fresh(state, kind="battery", target=None, steps=STEPS):
         return {"state": state, "kind": kind, "target": target, "startedAt": None, "endedAt": None, "resultId": None,
                 "exitCode": None, "steps": [{"name": name, "state": "pending", "seconds": None} for name in steps],
-                "log": collections.deque(maxlen=300)}
+                "plan": None, "log": collections.deque(maxlen=300)}
 
     def snapshot(self):
         with self.lock:
@@ -418,8 +418,9 @@ class Launcher:
                 step.pop("since", None)
             return state
 
-    def start(self, command=None, target=None):
-        """Starts the battery, or the given campaign command on the named target."""
+    def start(self, command=None, target=None, pipe_stdin=False):
+        """Starts the battery, or the given campaign command on the named target.
+        pipe_stdin: the human mode writes the operator's decision to the process on its input."""
         with self.lock:
             if self.process is not None and self.process.poll() is None:
                 return False
@@ -427,8 +428,22 @@ class Launcher:
             self.state["startedAt"] = time.strftime("%Y-%m-%dT%H:%M:%S")
             # Its own process group: stopping the run stops lab.sh and what it started.
             self.process = subprocess.Popen(command or self.command, cwd=LAB, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                            stdin=subprocess.DEVNULL, text=True, start_new_session=True)
+                                            stdin=subprocess.PIPE if pipe_stdin else subprocess.DEVNULL, text=True,
+                                            start_new_session=True)
             threading.Thread(target=self.follow, args=(self.process,), daemon=True).start()
+            return True
+
+    def decide(self, checks):
+        """Human mode: send the operator's chosen checks to the waiting process, which then plays them."""
+        with self.lock:
+            if self.state["state"] != "waiting" or self.process is None or self.process.stdin is None:
+                return False
+            try:
+                self.process.stdin.write(json.dumps({"checks": list(checks)}) + "\n")
+                self.process.stdin.flush()
+            except (BrokenPipeError, ValueError, OSError):
+                return False
+            self.state["state"], self.state["plan"] = "running", None
             return True
 
     def close_step(self, state):
@@ -446,7 +461,13 @@ class Launcher:
                 if line.startswith("== steps "):
                     self.state["steps"] = [{"name": name, "state": "pending", "seconds": None}
                                            for name in line[9:].strip().split(",") if name]
+                elif line.startswith("== wait plan "):
+                    # Human mode: the process paused with a plan. Read it and wait for the operator.
+                    self.state["state"] = "waiting"
+                    self.state["plan"] = read_json(line[len("== wait plan "):].strip())
                 elif line.startswith("== step "):
+                    if self.state["state"] == "waiting":
+                        self.state["state"] = "running"
                     self.close_step("done")
                     for step in self.state["steps"]:
                         if step["name"] == line[8:].strip():
@@ -628,6 +649,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(202, {"run": self.launcher.snapshot()})
         if self.path == "/api/launch/stop":
             return self.send(200, {"stopped": self.launcher.stop(), "run": self.launcher.snapshot()})
+        if self.path == "/api/launch/decide":
+            checks = body.get("checks")
+            if not isinstance(checks, list) or not all(isinstance(c, str) for c in checks):
+                return self.send(400, {"error": "bad_request"})
+            if not self.launcher.decide(checks):
+                return self.send(409, {"error": "not_waiting"})
+            return self.send(200, {"run": self.launcher.snapshot()})
         self.send(404, {"error": "not_found"})
 
     def launch_campaign(self, body):
@@ -639,10 +667,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if reason:
             return self.send(409, {"error": reason})
         self.before_campaign()
-        steering = "human" if body.get("steering") == "human" else "self"
+        steering = body.get("steering") if body.get("steering") in ("human", "pseudo") else "pseudo"
         command = [sys.executable, "-I", os.path.join(HERE, "campaign.py"), self.targets.path, target["id"], self.results,
                    "--steering", steering]
-        if not self.launcher.start(command, {"id": target["id"], "name": target["name"]}):
+        if not self.launcher.start(command, {"id": target["id"], "name": target["name"]}, pipe_stdin=steering == "human"):
             return self.send(409, {"error": "already_running"})
         return self.send(202, {"run": self.launcher.snapshot()})
 

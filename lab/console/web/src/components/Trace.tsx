@@ -52,7 +52,7 @@ export default function Trace({ run, guide }: { run: RunDetail; guide: Guide }) 
         {/* Actors and cost */}
         <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm mb-3">
           <span><span className="text-lab-muted">{t("trace.actor.engine")} : </span>{t("trace.engine.active")}</span>
-          <span><span className="text-lab-muted">{t("trace.actor.llm")} : </span>{t(campaign.steering === "guided" ? "trace.llm.used" : "trace.llm.unused")}</span>
+          <span><span className="text-lab-muted">{t("trace.actor.llm")} : </span>{t(campaign.steering === "llm" ? "trace.llm.used" : "trace.llm.unused")}</span>
           <span><span className="text-lab-muted">{t("trace.actor.human")} : </span>{t(campaign.steering === "human" ? "trace.human.some" : "trace.human.none")}</span>
           <span><span className="text-lab-muted">{t("trace.cost")} : </span>{t("context.requests", { n: campaign.requests })} · {duration(run.duration, lang)}</span>
         </div>

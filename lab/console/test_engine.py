@@ -252,6 +252,35 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(("campaign", "Practice target", 25), (result["kind"], result["target"]["name"], result["passed"]))
         self.assertFalse(self.target.token in out.stdout + json.dumps(result))
 
+    def test_the_human_mode_pauses_with_a_plan_and_plays_only_the_chosen_checks(self):
+        with open(self.targets, "w") as f:
+            json.dump([self.target.target], f)
+        proc = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "campaign.py"), self.targets, "tpractice",
+                                 self.target.folder, "--steering", "human"],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        plan, chosen = None, None
+        for line in proc.stdout:                                  # read until the pause
+            if line.startswith("== wait plan "):
+                with open(line[len("== wait plan "):].strip()) as f:
+                    plan = json.load(f)
+                chosen = [plan["checks"][0]["check"]]             # keep only the first check
+                proc.stdin.write(json.dumps({"checks": chosen}) + "\n")
+                proc.stdin.flush()
+                break
+        self.assertIsNotNone(plan, "the campaign never paused for a plan")
+        self.assertTrue(plan["checks"], "the plan proposed no check")
+        self.assertEqual(0, proc.wait(timeout=60))
+        written = sorted(name for name in os.listdir(self.target.folder) if name.endswith("-campaign.json"))
+        with open(os.path.join(self.target.folder, written[-1])) as f:
+            result = json.load(f)
+        self.assertEqual("human", result["steering"])
+        # The plan the operator confirms is the checks-stage candidates. Discovery still runs on its own.
+        candidates = {row["check"] for row in plan["checks"]}
+        played = [row["check"] for row in result["plan"] if row["state"] == "played" and row["check"] in candidates]
+        self.assertEqual(chosen, played)                          # only the chosen candidate ran
+        dropped = {row["check"] for row in result["plan"] if row["state"] == "skipped" and row["reason"] == "not_chosen"}
+        self.assertTrue(candidates - set(chosen) <= dropped)      # every candidate the operator dropped is left aside
+
     def test_a_campaign_does_not_start_without_the_right_to_test(self):
         for changes, reason in (({"authorized": False}, "not_authorized"), ({"environment": "production"}, "environment"),
                                 ({"apiBase": "", "issuer": "", "redirectUri": ""}, "no_address")):
