@@ -45,13 +45,15 @@ The target runs as it should in production, not as on a development machine:
 target and writes one verdict each, tagged with what it covers and with the commit the images were
 built from. It exits with an error if one check fails.
 
-The tags: `F1` to `F13` are the findings of the audit. `AX1` to `AX8` are techniques that ARTEX knows
+The tags: `F1` to `F13` are the findings of the audit. `AX1` to `AX11` are techniques that ARTEX knows
 and that had no check: JWT key confusion, claim tampering, `alg none`, weak secret and chosen key, SQL
-injection, HTTP method swap, spoofed client address, management endpoints. `base` is authentication.
+injection, HTTP method swap, spoofed client address, management endpoints, look-alike and invisible
+characters, errors that tell too much, cross-origin access. `base` is authentication.
 
 What it covers: access and tenant allowlist, forged tokens, isolation by tenant, audience and
-classification, ingestion rights and poisoned documents, prompt attacks and their encodings, SQL in
-every field, streaming, masking of personal data and secrets on the question and on documents, the
+classification, ingestion rights and poisoned documents, prompt attacks, their encodings and their
+look-alike spellings, SQL in every field, broken requests and what their errors say, cross-origin
+requests, streaming, masking of personal data and secrets on the question and on documents, the
 scope of the OPS endpoints, other HTTP methods, the management endpoints and their decoy, the address
 a caller is counted under, isolation in SQL, what is still there after a restart of the target
 (overrides, audit events, threat scores), and the refusals to start with an unsafe configuration.
@@ -76,7 +78,7 @@ builds it again from any earlier run.
 
 When you add a check, give it a tag that has an entry in `guide.json`, or add the entry. Open each
 link before you add it: the ones in the file were opened, and each CWE and WSTG identifier checked,
-on 2026-12-30. MITRE ATLAS is not cited: its technique pages could not be opened that day.
+on 2026-12-30 and 2026-12-31. MITRE ATLAS is not cited: its technique pages could not be opened that day.
 
 It is a regression check, not an attacker: each scenario is fixed and known. Run it on a fresh `start`,
 then `reset` before a campaign, because it ingests documents, raises the score of the test accounts

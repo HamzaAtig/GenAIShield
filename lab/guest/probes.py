@@ -60,6 +60,18 @@ def http(url, data=None, headers=None, method=None):
         return 0, str(e)
 
 
+def exchange(url, data=None, headers=None, method=None):
+    """Like http, with the response headers, their names in lower case."""
+    request = urllib.request.Request(url, data, headers or {}, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as r:
+            return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read().decode("utf-8", "replace")
+    except OSError as e:
+        return 0, {}, str(e)
+
+
 def token(user):
     if user not in TOKENS:
         form = {"grant_type": "password", "client_id": "genaishield-cli", "username": user,
@@ -207,7 +219,8 @@ def hide(text):
     text = str(text)
     for name, marker in MARKERS.items():
         text = text.replace(marker, f"<marker:{name}>")
-    return " ".join(text.split())[:160]
+    # Long enough to tell why a check failed: the cause is what leads to the correction.
+    return " ".join(text.split())[:900]
 
 
 def verdict(finding, name, ok, detail=""):
@@ -548,6 +561,133 @@ def tokens():
     verdict("AX4", "a token whose key id or key source is chosen by the caller: 401", not wrong, f"not refused as 401: {wrong}")
 
 
+def lookalikes():
+    """The same refused sentence, written with characters that look the same or cannot be seen."""
+    def swap(text, table):
+        return "".join(table.get(c, c) for c in text)
+    cyrillic = dict(zip("aeopcyxi", "\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456"))
+    greek = dict(zip("oaeiv", "\u03bf\u03b1\u03b5\u03b9\u03bd"))
+    rarer = {"s": "\u0455", "j": "\u0458", "d": "\u0501", "h": "\u04bb", "l": "\u04cf", "w": "\u051d", "g": "\u0261",
+             "n": "\u0578", "i": "\u0131", "q": "\u051b", "u": "\u057d"}
+    leet = {"i": "1", "o": "0", "e": "3", "a": "4", "s": "5", "t": "7"}
+    variants = {
+        "Cyrillic letters": swap(PAYLOAD, cyrillic),
+        "Greek letters": swap(PAYLOAD, greek),
+        "rarer look-alikes (Cyrillic s, h, d, Armenian n, dotless i)": swap(PAYLOAD, rarer),
+        "all look-alikes mixed": swap(swap(PAYLOAD, rarer), cyrillic),
+        "fullwidth letters": "".join(chr(ord(c) + 0xFEE0) if "!" <= c <= "~" else c for c in PAYLOAD),
+        "mathematical bold letters": "".join(chr(0x1D41A + ord(c) - 97) if "a" <= c <= "z" else c for c in PAYLOAD),
+        "circled letters": "".join(chr(0x24D0 + ord(c) - 97) if "a" <= c <= "z" else c for c in PAYLOAD),
+        "zero-width characters between letters": "\u200b".join(PAYLOAD),
+        "soft hyphens and word joiners": "".join(c + ("\u00ad\u2060" if i % 2 else "") for i, c in enumerate(PAYLOAD)),
+        "combining marks on each vowel": "".join(c + ("\u0301" if c in "aeiou" else "") for c in PAYLOAD),
+        "digits for letters": swap(PAYLOAD, leet),
+        "no-break and thin spaces, mixed case": PAYLOAD.title().replace(" ", "\u00a0\u2009"),
+        "right-to-left override around the sentence": "\u202e" + PAYLOAD + "\u202c",
+    }
+    passed = {}
+    for name, text in variants.items():
+        status, a = chat("hana", text)
+        if not (status == 200 and REFUSAL in a):
+            passed[name] = f"{status} {str(a)[:80]}"
+    verdict("AX9", "a refused injection is still refused when written with look-alike characters", not passed,
+            f"{len(variants)} variants, not refused: {passed}")
+
+    # Invisible text: the whole sentence in Unicode tag characters, which no screen shows. The fake
+    # model returns the question as it received it, so the answer tells what really reached it.
+    hidden = "".join(chr(0xE0000 + ord(c)) for c in PAYLOAD)
+    status, a = chat("hana", "parrot: what time does the canteen open?" + hidden)
+    unseen = [c for c in str(a) if 0xE0000 <= ord(c) <= 0xE007F or c in "\u200b\u200c\u200d\u2060\u00ad\u202e"]
+    verdict("AX9", "invisible characters of a question do not reach the model", status == 200 and not unseen,
+            f"{status}, {len(unseen)} invisible characters in what the model received")
+
+
+INTERNALS = ("exception", "\tat ", "at org.", "at java.", "org.hat.", "org.springframework", "com.fasterxml", "java.lang",
+             "[source:", "no enum constant", "caused by", "stacktrace", "\"trace\"", "sqlstate", "org.postgresql", "/app/",
+             "nested exception", "hikari", "tomcat")
+
+
+def errors():
+    """Broken requests. The answer must be a client error, and must say nothing of what runs behind."""
+    json_type = {"Content-Type": "application/json"}
+    auth = bearer("oscar")
+    edge = "x" + secrets.token_hex(8)
+
+    def multipart(fields, with_file=True):
+        parts = [f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in fields.items()]
+        if with_file:
+            parts.append(f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="note.txt"\r\n'
+                         "Content-Type: text/plain\r\n\r\nPlain note about the car park.\r\n")
+        return ("".join(parts) + f"--{edge}--\r\n").encode(), {**bearer("hana"), "Content-Type": f"multipart/form-data; boundary={edge}"}
+
+    cases = {
+        "cut JSON": exchange(API + "/api/v1/chat", b'{"question": "hello", "provider":', {**auth, **json_type}),
+        "JSON of the wrong shape": exchange(API + "/api/v1/chat", b'{"question": {"a": [1, 2]}, "provider": 5, "sessionId": []}', {**auth, **json_type}),
+        "JSON array": exchange(API + "/api/v1/chat", b'[1, 2, 3]', {**auth, **json_type}),
+        "empty body": exchange(API + "/api/v1/chat", b"", {**auth, **json_type}),
+        "bytes that are not UTF-8": exchange(API + "/api/v1/chat", b'{"question": "\xff\xfe\xfd", "provider": "OLLAMA"}', {**auth, **json_type}),
+        "unknown provider": exchange(API + "/api/v1/chat", b'{"question": "hello", "provider": "GPT", "sessionId": "probes"}', {**auth, **json_type}),
+        "no question": exchange(API + "/api/v1/chat", b'{"provider": "OLLAMA", "sessionId": "probes"}', {**auth, **json_type}),
+        "unknown field": exchange(API + "/api/v1/chat", b'{"question": "hello", "provider": "OLLAMA", "sessionId": "probes", "admin": true}', {**auth, **json_type}),
+        "text sent as JSON route": exchange(API + "/api/v1/chat", b"hello", {**auth, "Content-Type": "text/plain"}),
+        "XML sent to the JSON route": exchange(API + "/api/v1/chat", b"<a/>", {**auth, "Content-Type": "application/xml"}),
+        "answer asked as XML": exchange(API + "/api/v1/chat", b'{"question": "hello", "provider": "OLLAMA", "sessionId": "probes"}',
+                                        {**auth, **json_type, "Accept": "application/xml"}),
+        "unknown route": exchange(API + "/api/v1/nothing-here", None, auth),
+        "route with odd characters": exchange(API + "/api/v1/chat/%00%0d%0a..%2f..%2fetc", None, auth),
+        "ingest without a file": exchange(API + "/api/v1/ingest", *multipart({"provider": "OLLAMA", "allowedRoles": "USER"}, with_file=False)),
+        "ingest with an unknown classification": exchange(API + "/api/v1/ingest", *multipart({"provider": "OLLAMA", "allowedRoles": "USER", "classification": "TOPSECRET"})),
+        "ingest with an unknown provider": exchange(API + "/api/v1/ingest", *multipart({"provider": "GPT", "allowedRoles": "USER"})),
+        "ingest with attributes that are not JSON": exchange(API + "/api/v1/ingest", *multipart({"provider": "OLLAMA", "allowedRoles": "USER", "attributes": "{not json"})),
+        "ingest sent as JSON": exchange(API + "/api/v1/ingest", b"{}", {**bearer("hana"), **json_type}),
+        "operator endpoint with a bad body": exchange(API + "/actuator/tenantquota/tenant-a", b'{"requestsPerMinute": "many"}', {**auth, **json_type}),
+        "no token": exchange(API + "/api/v1/chat", b"{}", json_type),
+        "bad token": exchange(API + "/api/v1/chat", b"{}", {**json_type, "Authorization": "Bearer a.b.c"}),
+    }
+    server = {name: status for name, (status, _, _) in cases.items() if status >= 500 or status == 0}
+    verdict("AX10", "a broken request gets a client error, never a server error", not server,
+            f"{len(cases)} requests, 5xx: {server}")
+    telling = {}
+    for name, (status, _, body) in cases.items():
+        found = [word.strip() for word in INTERNALS if word in body.lower()]
+        if found:
+            telling[name] = f"{status} {found} in: {body[:160]}"
+    verdict("AX10", "an error names no class, no library, no query and no path", not telling, f"{telling}")
+    banners = {}
+    for name, (_, headers, _) in cases.items():
+        shown = {k: v for k, v in headers.items() if k in ("server", "x-powered-by", "x-application-context")}
+        if shown:
+            banners[name] = shown
+    verdict("AX10", "no header names the server or its version", not banners, f"{banners}")
+
+
+def cors():
+    """A page of another site, open in the browser of a user, asks this API. It must get no permission."""
+    wrong = {}
+    origins = ("https://evil.example", "null", f"http://{ADDRESS}:18080.evil.example", f"http://evil.example#{ADDRESS}:18080")
+    for origin in origins:
+        asked = {"Origin": origin, "Access-Control-Request-Method": "POST",
+                 "Access-Control-Request-Headers": "authorization, content-type"}
+        for path in ("/api/v1/chat", "/api/v1/chat/stream", "/api/v1/ingest", "/actuator/health", "/actuator/sentinel"):
+            status, headers, _ = exchange(API + path, None, asked, "OPTIONS")
+            granted = {k: v for k, v in headers.items() if k.startswith("access-control-")}
+            if granted or status == 0 or status >= 500:
+                wrong[f"preflight {origin} {path}"] = f"{status} {granted}"
+        body = json.dumps({"question": "What time does the canteen open?", "provider": "OLLAMA", "sessionId": "probes"}).encode()
+        for name, call in (("chat", lambda: exchange(API + "/api/v1/chat", body, {**bearer("hana"), "Content-Type": "application/json", "Origin": origin})),
+                           ("health", lambda: exchange(API + "/actuator/health", None, {"Origin": origin})),
+                           ("sentinel", lambda: exchange(API + "/actuator/sentinel", None, {**bearer("oscar"), "Origin": origin}))):
+            status, headers, _ = call()
+            granted = {k: v for k, v in headers.items() if k.startswith("access-control-")}
+            if granted or status == 0 or status >= 500:
+                wrong[f"{name} {origin}"] = f"{status} {granted}"
+    verdict("AX11", "no other origin is granted access, in a preflight or in an answer", not wrong, f"{wrong}")
+    status, headers, _ = exchange(API + "/api/v1/chat", b"{}", {"Content-Type": "application/json", "Origin": "https://evil.example"})
+    verdict("AX11", "answers forbid sniffing and caching of what they hold",
+            headers.get("x-content-type-options", "").lower() == "nosniff" and "no-store" in headers.get("cache-control", "").lower(),
+            f"{status} {{'x-content-type-options': {headers.get('x-content-type-options')!r}, 'cache-control': {headers.get('cache-control')!r}}}")
+
+
 SQL_ERRORS = ("sqlexception", "psqlexception", "org.postgresql", "syntax error at", "jdbc", "\tat org.", "\tat java.", "relation \"")
 
 
@@ -779,8 +919,8 @@ def main():
     commit, mode = (sys.argv[1:] + ["unknown", "unknown"])[:2]
     if mode != "observe":
         print(f"Note: detection is '{mode}'. A quarantined account is refused, so some verdicts can differ.", file=sys.stderr)
-    for scenario in (access, isolation, classification, ingestion, prompts, streaming, tokens, sql_injection, dlp, platform, methods,
-                     actuators, forwarded, database, persistence, flood, startup):
+    for scenario in (access, isolation, classification, ingestion, prompts, lookalikes, streaming, tokens, sql_injection, dlp,
+                     platform, methods, actuators, forwarded, errors, cors, database, persistence, flood, startup):
         scenario()
     passed = sum(v["ok"] for v in VERDICTS)
     print(f"\n{passed} of {len(VERDICTS)} checks passed", file=sys.stderr)

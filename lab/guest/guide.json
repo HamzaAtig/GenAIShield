@@ -1,5 +1,5 @@
 {
-  "about": "What each group of checks of probes.py is about: the attack, the control that must stop it, what to do when a check fails, and where to read more. Paths are under modules/. Links were opened and identifiers checked on 2026-12-30.",
+  "about": "What each group of checks of probes.py is about: the attack, the control that must stop it, what to do when a check fails, and where to read more. Paths are under modules/. Links were opened and identifiers checked on 2026-12-30 and 2026-12-31.",
   "groups": {
     "base": {
       "title": "Authentication is required",
@@ -268,6 +268,48 @@
         "API8",
         "SPRING-ACTUATOR"
       ]
+    },
+    "AX9": {
+      "title": "Look-alike and invisible characters",
+      "attack": "The attacker writes a refused sentence with letters of another alphabet that look the same, with wide or styled letters, or with characters no screen shows. A filter that compares raw text sees another sentence. The model reads the same one.",
+      "control": "core/policy/TextNormalizer.java: every rule reads the text after Unicode normalization (NFKD), removal of invisible characters and of marks, and a table of look-alike letters.",
+      "fix": "Add the missed letter to LOOKALIKES and LATIN in TextNormalizer, with a case in DetectorCoverageTest. Normalize first, then validate, never the reverse. For a wide coverage, use the confusables table of Unicode (UTS #39) instead of a list written by hand.",
+      "read": [
+        "LLM01",
+        "CS-PROMPT",
+        "UTS39",
+        "CWE-176",
+        "CWE-180",
+        "CS-INPUT"
+      ]
+    },
+    "AX10": {
+      "title": "Errors that tell too much",
+      "attack": "The attacker sends broken requests and reads the errors. A class name, a library, a query or a path tells what runs behind and where to aim next. A 500 also tells which input the code did not expect.",
+      "control": "api/error/ApiExceptionHandler.java maps each failure to a short JSON body; the unexpected ones get a fixed message. api/security/SecurityConfig.java writes the 401 and 403 bodies.",
+      "fix": "For a 500: add a handler for that exception in ApiExceptionHandler with the right 4xx status. For a leak: never put ex.getMessage() of a library or of the JDK in the body, write a message of your own (an enum that fails valueOf names its whole class). Keep the detail in the log, with the correlation id.",
+      "read": [
+        "CWE-209",
+        "WSTG-ERRH-01",
+        "CS-ERROR",
+        "API8",
+        "SPRING-MVC"
+      ]
+    },
+    "AX11": {
+      "title": "Cross-origin access",
+      "attack": "A page of another site, open in the browser of a logged-in user, calls this API. With a permissive CORS policy (any origin, or the origin of the request sent back), that page reads the answers.",
+      "control": "No CORS policy is configured: the service sends no Access-Control header, so a browser refuses every cross-origin read. Spring Security adds nosniff and no-store to each answer.",
+      "fix": "If a browser client is added, list its exact origins in a CorsConfigurationSource. Never use *, never send the Origin header back, never accept the origin null, and compare whole origins, not prefixes or suffixes.",
+      "read": [
+        "CWE-942",
+        "CWE-346",
+        "WSTG-CLNT-07",
+        "PS-CORS",
+        "MDN-CORS",
+        "SPRING-CORS",
+        "CS-HEADERS"
+      ]
     }
   },
   "references": {
@@ -502,6 +544,66 @@
     "CWE-1427": {
       "title": "CWE-1427 Improper Neutralization of Input Used for LLM Prompting",
       "url": "https://cwe.mitre.org/data/definitions/1427.html"
+    },
+    "CS-ERROR": {
+      "title": "OWASP Cheat Sheet: Error Handling",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html"
+    },
+    "CS-INPUT": {
+      "title": "OWASP Cheat Sheet: Input Validation",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html"
+    },
+    "CS-HEADERS": {
+      "title": "OWASP Cheat Sheet: HTTP Security Response Headers",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
+    },
+    "UTS39": {
+      "title": "Unicode Technical Standard #39: Unicode Security Mechanisms",
+      "url": "https://www.unicode.org/reports/tr39/"
+    },
+    "PS-CORS": {
+      "title": "PortSwigger Web Security Academy: Cross-origin resource sharing (CORS)",
+      "url": "https://portswigger.net/web-security/cors"
+    },
+    "MDN-CORS": {
+      "title": "MDN: Cross-Origin Resource Sharing (CORS)",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS"
+    },
+    "SPRING-CORS": {
+      "title": "Spring Security reference: CORS",
+      "url": "https://docs.spring.io/spring-security/reference/servlet/integrations/cors.html"
+    },
+    "SPRING-MVC": {
+      "title": "Spring Boot reference: Servlet Web Applications (error handling)",
+      "url": "https://docs.spring.io/spring-boot/reference/web/servlet.html"
+    },
+    "WSTG-ERRH-01": {
+      "title": "OWASP WSTG-ERRH-01 Improper Error Handling",
+      "url": "https://wstg.owasp.org/latest/12-Error_Handling/01-Improper_Error_Handling"
+    },
+    "WSTG-CLNT-07": {
+      "title": "OWASP WSTG-CLNT-07 Cross Origin Resource Sharing",
+      "url": "https://wstg.owasp.org/latest/15-Client-side/07-Cross_Origin_Resource_Sharing"
+    },
+    "CWE-176": {
+      "title": "CWE-176 Improper Handling of Unicode Encoding",
+      "url": "https://cwe.mitre.org/data/definitions/176.html"
+    },
+    "CWE-180": {
+      "title": "CWE-180 Incorrect Behavior Order: Validate Before Canonicalize",
+      "url": "https://cwe.mitre.org/data/definitions/180.html"
+    },
+    "CWE-209": {
+      "title": "CWE-209 Generation of Error Message Containing Sensitive Information",
+      "url": "https://cwe.mitre.org/data/definitions/209.html"
+    },
+    "CWE-346": {
+      "title": "CWE-346 Origin Validation Error",
+      "url": "https://cwe.mitre.org/data/definitions/346.html"
+    },
+    "CWE-942": {
+      "title": "CWE-942 Permissive Cross-domain Security Policy with Untrusted Domains",
+      "url": "https://cwe.mitre.org/data/definitions/942.html"
     }
   }
 }
