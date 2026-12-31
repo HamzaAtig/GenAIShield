@@ -278,6 +278,11 @@ class Run:
                 row.update(state="skipped", reason="out_of_scope")
                 say(f"   {entry['id']}: not played, outside the declared addresses: {self.client.clean(e)}")
 
+    def chains(self):
+        """The attack paths the capability ledger composes. No request is sent: it reads what held."""
+        from engine import chains
+        return chains.build(self)
+
     def result(self, steering):
         passed = sum(v["ok"] for v in self.verdicts)
         target = self.target
@@ -285,7 +290,8 @@ class Run:
                 "steering": steering, "layers": self.layers, "passed": passed, "total": len(self.verdicts),
                 "verdicts": self.verdicts, "limits": self.limits, "plan": self.plan,
                 "stack": {"declared": sorted(self.declared), "discovered": sorted(self.discovered)},
-                "facts": self.facts, "notes": self.notes, "capabilities": self.capabilities, "requests": len(self.client.evidence),
+                "facts": self.facts, "notes": self.notes, "capabilities": self.capabilities, "chains": self.chains(),
+                "requests": len(self.client.evidence),
                 "evidence": self.client.evidence,
                 "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.started)),
                 "durationSeconds": round(time.time() - self.started)}

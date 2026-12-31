@@ -135,6 +135,43 @@ function Decider({ run, guide }: { run: RunDetail; guide: Guide }) {
         </Panel>
       )}
 
+      {run.campaign && run.campaign.chains.length > 0 && (
+        <Panel title={t("chains.title")} hint={t("chains.hint")}>
+          <ul className="space-y-3">
+            {run.campaign.chains.map((chain) => (
+              <li key={chain.id}>
+                <div className="flex items-center gap-2">
+                  <Mark kind={chain.open ? "diamond" : "ring"} tone={chain.open ? "danger" : "muted"} />
+                  <span className="text-lab-ink">{t(`chain.${chain.id}` as MessageKey)}</span>
+                  <span className="text-xs text-lab-muted">
+                    · {chain.open ? t("chains.open") : t("chains.reached", { reached: chain.reached, of: chain.of })}
+                  </span>
+                </div>
+                <ol className="mt-1 ml-6 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+                  {chain.links.map((link, i) => (
+                    <li key={i} className="flex items-center gap-1.5">
+                      {i > 0 && <span className="text-lab-muted">→</span>}
+                      <span className={link.state === "reached" ? "text-lab-ink2" : "text-lab-muted"}>
+                        {t(`capability.${link.cap}` as MessageKey)}
+                      </span>
+                      <StateWord kind={link.state === "reached" ? "diamond" : link.state === "held" ? "check" : "dot"}
+                                 tone={link.state === "reached" ? "danger" : link.state === "held" ? "success" : "muted"}>
+                        {t(`chain.link.${link.state}` as MessageKey)}
+                      </StateWord>
+                    </li>
+                  ))}
+                </ol>
+                {chain.stoppedAt !== null && (
+                  <div className="mt-0.5 ml-6 text-xs text-lab-muted">
+                    {t(chain.links[chain.stoppedAt].state === "untested" ? "chains.stop.untested" : "chains.stop.held")}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <Panel title={t("decider.changes")}>
         {!changes || !run.previous ? <p className="text-lab-muted">{t("decider.changes.none")}</p>
           : changed === 0 ? <p className="text-lab-ink2">{t("decider.changes.same", { date: dateTime(run.previous.at, lang) })}</p>

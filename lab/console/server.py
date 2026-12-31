@@ -249,7 +249,7 @@ class Index:
         if row["kind"] == "campaign":
             out["campaign"] = {field: data.get(field, default) for field, default in (
                 ("steering", "self"), ("layers", []), ("plan", []), ("stack", {"declared": [], "discovered": []}),
-                ("facts", []), ("notes", []), ("capabilities", []), ("requests", 0), ("evidence", []))}
+                ("facts", []), ("notes", []), ("capabilities", []), ("chains", []), ("requests", 0), ("evidence", []))}
         out["previous"] = self.summary(before) if before else None
         out["next"] = after["id"] if after else None
         out["changes"] = None

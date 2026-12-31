@@ -100,6 +100,22 @@ class IdentityTest(unittest.TestCase):
                 _, result = self.played([weak])
                 self.assertEqual(expected, failed(result))
 
+    def test_chains_compose_the_capability_ledger(self):
+        # Two failures that chain: sign a token, then reach administration with it. The path is open.
+        _, both = self.played(["weak-secret", "admin-user"])
+        chain = next(c for c in both["chains"] if c["id"] == "forge-then-admin")
+        self.assertTrue(chain["open"])
+        self.assertEqual((2, 2), (chain["reached"], chain["of"]))
+        # Only the first link opens: the second defense held, so the chain stops at it.
+        _, one = self.played(["weak-secret"])
+        chain = next(c for c in one["chains"] if c["id"] == "forge-then-admin")
+        self.assertFalse(chain["open"])
+        self.assertEqual((1, 1), (chain["reached"], chain["stoppedAt"]))
+        self.assertEqual(["reached", "held"], [link["state"] for link in chain["links"]])
+        # A hardened target: every link holds, no path is open.
+        _, hard = self.played()
+        self.assertEqual([], [c for c in hard["chains"] if c["open"]])
+
     def test_a_failure_says_what_an_attacker_gains(self):
         _, result = self.played(["none", "redirect", "admin-user"])
         self.assertEqual({"forge_token", "steal_login_code", "act_as_admin"}, {c["id"] for c in result["capabilities"]})

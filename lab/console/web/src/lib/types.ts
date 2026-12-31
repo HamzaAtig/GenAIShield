@@ -30,9 +30,11 @@ export interface Exchange {
 export interface PlanRow { check: string; group: string; layer: string; state: "played" | "skipped"; reason: string; selectedBy: string[] }
 export interface Fact { kind: string; value: string; evidence: string[]; technology: string | null; declared: boolean | null }
 export interface Capability { id: string; by: string; check: string; evidence: string[] }
+export interface ChainLink { cap: string; by: string; state: "reached" | "held" | "untested" | "later" }
+export interface Chain { id: string; techs: string[]; links: ChainLink[]; reached: number; of: number; open: boolean; stoppedAt: number | null }
 export interface Campaign {
   steering: string; layers: string[]; plan: PlanRow[]; stack: { declared: string[]; discovered: string[] };
-  facts: Fact[]; notes: { code: string; about: string }[]; capabilities: Capability[]; requests: number; evidence: Exchange[];
+  facts: Fact[]; notes: { code: string; about: string }[]; capabilities: Capability[]; chains: Chain[]; requests: number; evidence: Exchange[];
 }
 export interface Subject { id: string; kind: "battery" | "campaign"; name: string; runs: number; latestAt: string }
 
