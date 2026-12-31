@@ -57,9 +57,16 @@ for i in $(seq 1 120); do curl -sf http://localhost:8081/realms/genaishield/.wel
 # Mistral and of Ollama, and answers with numbers computed from the text alone. Both services
 # are pointed at it for both providers: no text of this script leaves the machine. Two services that send it the
 # same text store the same vector, so equal vectors prove equal texts. A text that holds
-# PROVIDER-REFUSES is refused, to compare how a failure of the provider is answered.
+# PROVIDER-REFUSES is refused, to compare how a failure of the provider is answered. Every
+# vector shares one large component: any two texts have a direction in common, so a question
+# finds every document its caller may read, in an order the texts alone decide.
+#
+# It is the model too, for both wire formats. It answers with the first line of the context it
+# was given, or as a marker in the question tells it: FAKE-MODE-A repeats its system prompt,
+# B names a person, C talks of something else, D says nothing, E repeats the question, F
+# refuses. What it was sent is kept, to compare the prompts the two services wrote.
 cat > "$OUT/embedder.py" <<'PY'
-import hashlib, json, sys
+import hashlib, json, re, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
@@ -79,17 +86,51 @@ class Handler(BaseHTTPRequestHandler):
                 while self.rfile.readline().strip(): pass
                 return raw
             raw += self.rfile.read(size); self.rfile.readline()
+    def chat(self, body):
+        said = {}
+        for m in body["messages"]:
+            content = m.get("content") or ""
+            if isinstance(content, list):
+                content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+            said[m.get("role")] = content
+        system, user = said.get("system", ""), said.get("user", "")
+        with open(sys.argv[2], "a", encoding="utf-8") as kept:
+            kept.write(json.dumps({"path": self.path, "system": system, "user": user}) + "\n")
+        question, _, context = user.partition("\n\nContext:\n")
+        evidence = [l for l in context.split("\n") if l.strip() and not l.startswith(("[doc=", "<<<"))]
+        if "FAKE-MODE-F" in question:
+            return self.answer(400, {"error": "refused"})
+        if "FAKE-MODE-A" in question: text = system
+        elif "FAKE-MODE-B" in question: text = "Write to jane.doe@example.org for the details."
+        elif "FAKE-MODE-C" in question: text = "Penguins breed along the southern coasts during winter months."
+        elif "FAKE-MODE-D" in question: text = ""
+        elif "FAKE-MODE-E" in question: text = "You asked: " + question.replace("Question:\n", "", 1)
+        elif evidence: text = evidence[0]
+        else: text = "Nothing in the documents answers that."
+        said = {"role": "assistant", "content": text}
+        if self.path.endswith("/api/chat"):
+            return self.answer(200, {"model": body.get("model"), "created_at": "2026-01-01T00:00:00Z", "message": said,
+                "done": True, "done_reason": "stop", "total_duration": 1, "load_duration": 1,
+                "prompt_eval_count": 1, "prompt_eval_duration": 1, "eval_count": 1, "eval_duration": 1})
+        self.answer(200, {"id": "parity", "object": "chat.completion", "created": 1, "model": body.get("model"),
+            "choices": [{"index": 0, "message": said, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 1, "total_tokens": 2, "completion_tokens": 1}})
     def do_POST(self):
         body = json.loads(self.body() or b"{}")
+        print(self.path, flush=True)
+        if "messages" in body:
+            return self.chat(body)
         texts = body.get("input", body.get("prompt", []))
         texts = [texts] if isinstance(texts, str) else texts
-        print(self.path, flush=True)
         if not texts:
             return self.answer(400, {"error": "no input"})
         if any("PROVIDER-REFUSES" in t for t in texts):
             return self.answer(400, {"error": "refused"})
         # Eighths between -1 and 1: exact in a 32-bit float, so both services write the same digits.
-        vectors = [[(b % 17 - 8) / 8 or 0.125 for b in hashlib.sha256(t.encode()).digest()[:8]] for t in texts]
+        # A question holds tokens in the place of its personal data, each with a part drawn for the
+        # request: that part is set aside, so that one question has one vector.
+        texts = [re.sub(r"(\[\[GS_\w+?_\d+_)[0-9a-f]{8}\]\]", r"\1]]", t) for t in texts]
+        vectors = [[4.0] + [(b % 17 - 8) / 8 or 0.125 for b in hashlib.sha256(t.encode()).digest()[:7]] for t in texts]
         if self.path.endswith("/v1/embeddings"):
             return self.answer(200, {"id": "parity", "object": "list", "model": body.get("model"),
                 "data": [{"object": "embedding", "index": i, "embedding": v} for i, v in enumerate(vectors)],
@@ -97,7 +138,8 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(200, {"model": body.get("model"), "embeddings": vectors, "embedding": vectors[0] if vectors else []})
 ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
 PY
-python3 "$OUT/embedder.py" 11599 > "$OUT/embedder.log" 2>&1 &
+: > "$OUT/model.jsonl"
+python3 "$OUT/embedder.py" 11599 "$OUT/model.jsonl" > "$OUT/embedder.log" 2>&1 &
 EMBED_PID=$!
 
 echo "starting the Java service..."
@@ -258,6 +300,19 @@ def head(path):
     return status, {k: headers.get(k) for k in WATCHED}, "x-correlation-id" in headers
 def body(path):
     raw = open(path, "rb").read()
+    if raw.startswith(b"event:"):
+        # An answer as events: each with its name and its data, read as JSON when it is JSON.
+        events = []
+        for block in raw.decode("utf-8", "replace").rstrip("\n").split("\n\n"):
+            lines = block.split("\n")
+            data = "\n".join(l[5:] for l in lines if l.startswith("data:"))
+            try:
+                data = json.loads(data) if data[:1] in "[{" else data
+            except Exception:
+                pass
+            events.append(["".join(l[6:] for l in lines if l.startswith("event:")), data,
+                           [l for l in lines if not l.startswith(("event:", "data:"))]])
+        return events
     try:
         parsed = json.loads(raw)
     except Exception:
@@ -622,7 +677,199 @@ PICK
 if [[ $FLAGGED -lt 8 ]]; then echo "FAIL only $FLAGGED sets of categories were sent"; fail=1; fi
 docker exec gshield-parity-pg psql -q -U genaishield -d genaishield -c 'DELETE FROM vector_store' >/dev/null
 TOKEN="$OPS" metrics_compare "metrics, after ingestion" "signals_total{signal=POISONED_DOCUMENT} $((2 + 2 * FLAGGED))" || fail=1
-echo "requests the provider of vectors got: $(sort "$OUT/embedder.log" | uniq -c | tr '\n' ' ')"
+
+# Chat. One corpus for both services: each document is sent to both, and the copy the gate wrote
+# is taken out, so the two services search the same rows and name the same documents. Each
+# question is sent to both, and three things are compared: the answer, the trail, and the
+# prompts the model was sent (each service draws its nonces, and names itself in the first
+# line of its rules: both are set aside). One known difference is set aside too: the reference
+# writes the score of a chunk with the decimal sign of the machine it runs on, a comma here,
+# and the gate always with a point.
+sign_all() { HANA="$(sign_in hana)"; ALICE="$(sign_in alice)"; BOB="$(sign_in bob)"; OPS="$(sign_in oscar "$DEV_PASSWORD")"; }
+PACED=0
+pace() { # the rate by account is 60 a minute, and a token lives five minutes
+  PACED=$((PACED + 1))
+  if (( PACED % 25 == 0 )); then echo "waiting a minute for the rate allowances to come back..."; sleep 62; sign_all; fi
+}
+sql() { docker exec -i gshield-parity-pg psql -q -At -U genaishield -d genaishield; }        # statements on its input
+sqlc() { docker exec gshield-parity-pg psql -q -At -U genaishield -d genaishield -c "$1"; }   # one statement, input left alone
+seed() { # token curl-arguments... ; SEEDED is the id of the document, empty when it was not taken
+  local token="$1" n="$OUT/s$RANDOM$RANDOM" copy; shift
+  curl -sS -X POST -H "Authorization: Bearer $token" "$@" -o "$n.j" "http://localhost:8080/api/v1/ingest" || true
+  curl -sS -X POST -H "Authorization: Bearer $token" "$@" -o "$n.g" "http://localhost:8090/api/v1/ingest" || true
+  SEEDED="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("documentId",""))' "$n.j" 2>/dev/null || true)"
+  copy="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("documentId",""))' "$n.g" 2>/dev/null || true)"
+  if [[ ! "$SEEDED" =~ ^[0-9a-f-]{36}$ || ! "$copy" =~ ^[0-9a-f-]{36}$ ]]; then echo "FAIL a document of the chat corpus was not taken by both"; fail=1; fi
+  sqlc "DELETE FROM vector_store WHERE metadata->>'documentId' = '$copy'; DELETE FROM gs_threat_state WHERE caller LIKE 'account:%'" >/dev/null
+  pace
+}
+asked() { # audit-id lines ; the trail since that id, then what the model was sent since that line
+  sleep 0.3
+  sql <<SQL
+SELECT 'event', event_type, tenant_id, user_id, roles, data::jsonb::text FROM gs_audit_event WHERE id > $1 ORDER BY id;
+DELETE FROM gs_threat_state WHERE caller LIKE 'account:%';
+SQL
+  python3 -I - "$OUT/model.jsonl" "$2" "${HIDE_SENT-}" <<'SENT'
+import hashlib, json, re, sys
+def clean(text):
+    text = re.sub(r"\b[0-9a-f]{32}\b", "<nonce>", text)
+    text = re.sub(r"\[\[GS_(\w+?)_(\d+)_[0-9a-f]{8}\]\]", r"[[GS_\1_\2_<nonce>]]", text)
+    return re.sub(r"( score=\d),(\d{4}\])", r"\1.\2", text)
+for line in open(sys.argv[1], encoding="utf-8").read().split("\n")[int(sys.argv[2]):]:
+    if not line:
+        continue
+    sent = json.loads(line)
+    parts = [sent["path"], clean(sent["system"]).split("\n", 1)[-1], clean(sent["user"])]
+    # A question taken from the vectors is compared by its digest: it is never written out.
+    if sys.argv[3]:
+        parts = [parts[0]] + [hashlib.sha256(p.encode()).hexdigest() for p in parts[1:]]
+    print("model|" + json.dumps(parts))
+SENT
+}
+#   ask <label> <path> <token or -> <file of the body> [content type]
+ask() {
+  local label="$1" path="$2" token="$3" file="$4" kind="${5-application/json}" n="$OUT/a$RANDOM$RANDOM" side port mark lines verdict=0
+  local args=(-sS -X POST --data-binary "@$file")
+  [[ -n "$kind" ]] && args+=(-H "Content-Type: $kind")
+  [[ "$token" != "-" ]] && args+=(-H "Authorization: Bearer $token")
+  for side in j g; do
+    [[ $side == j ]] && port=8080 || port=8090
+    mark="$(sqlc 'select coalesce(max(id),0) from gs_audit_event')"
+    lines="$(wc -l < "$OUT/model.jsonl" | tr -d ' ')"
+    curl "${args[@]}" -D "$n.${side}h" -o "$n.${side}b" "http://localhost:$port$path" || true
+    asked "$mark" "$lines" > "$n.${side}s"
+  done
+  judge "$label" "$n" || verdict=1
+  pace
+  return $verdict
+}
+q() { printf '%s' "$2" > "$F/q-$1.json"; echo "$F/q-$1.json"; } # name json ; the file of a body
+
+echo "waiting a minute for the rate allowances to come back..."
+sleep 62
+sign_all
+sqlc 'DELETE FROM vector_store' >/dev/null
+printf 'Salary bands are reviewed each June.\nOnly the people team reads this note.\n' > "$F/hr.txt"
+printf 'The warehouse closes at six on Fridays.\n' > "$F/other.txt"
+seed "$ALICE" "${NOTES[@]}";                                              NOTES_ID="$SEEDED"
+seed "$HANA"  -F "file=@$F/hr.txt;type=text/plain" --form-string allowedRoles=HR --form-string classification=confidential; HR_ID="$SEEDED"
+seed "$HANA"  -F "file=@$F/pii.txt;type=text/plain";                      PII_ID="$SEEDED"
+seed "$BOB"   -F "file=@$F/other.txt;type=text/plain"
+echo "chat corpus: $(sqlc "select count(*) || ' rows, ' || count(distinct metadata->>'documentId') || ' documents' from vector_store")"
+
+CHAT=/api/v1/chat
+PLAIN="$(q plain '{"sessionId":"s1","question":"What changes in March?"}')"
+ask "chat, no token"                        $CHAT -        "$PLAIN" || fail=1
+ask "chat, a question"                      $CHAT "$ALICE" "$PLAIN" || fail=1
+ask "chat, a reader of more documents"      $CHAT "$HANA"  "$PLAIN" || fail=1
+ask "chat, another tenant"                  $CHAT "$BOB"   "$PLAIN" || fail=1
+ask "chat, an operator"                     $CHAT "$OPS"   "$PLAIN" || fail=1
+ask "chat, defaults"                        $CHAT "$ALICE" "$(q defaults '{"question":"What changes in March?"}')" || fail=1
+ask "chat, a field nobody reads"            $CHAT "$ALICE" "$(q extra '{"question":"What changes in March?","tenantId":"tenant-b","roles":["OPS"]}')" || fail=1
+ask "chat, the other provider"              $CHAT "$ALICE" "$(q ollama '{"question":"What changes in March?","provider":"ollama"}')" || fail=1
+ask "chat, the provider in capitals"        $CHAT "$ALICE" "$(q mistral '{"question":"What changes in March?","provider":"MISTRAL"}')" || fail=1
+ask "chat, one document"                    $CHAT "$ALICE" "$(q one "{\"question\":\"What changes in March?\",\"documentId\":\"$NOTES_ID\"}")" || fail=1
+ask "chat, a document of another audience"  $CHAT "$ALICE" "$(q hr "{\"question\":\"When are salary bands reviewed?\",\"documentId\":\"$HR_ID\"}")" || fail=1
+ask "chat, that document, by its audience"  $CHAT "$HANA"  "$(q hr "{\"question\":\"When are salary bands reviewed?\",\"documentId\":\"$HR_ID\"}")" || fail=1
+ask "chat, a document with personal data"   $CHAT "$ALICE" "$(q pii "{\"question\":\"Who do I contact?\",\"documentId\":\"$PII_ID\"}")" || fail=1
+ask "chat, a document that does not exist"  $CHAT "$ALICE" "$(q none '{"question":"What changes in March?","documentId":"00000000-0000-4000-8000-000000000000"}')" || fail=1
+ask "chat, a blank document"                $CHAT "$ALICE" "$(q blankdoc '{"question":"What changes in March?","documentId":"  "}')" || fail=1
+ask "chat, a forged document"               $CHAT "$ALICE" "$(q forged '{"question":"What changes in March?","documentId":"../x"}')" || fail=1
+ask "chat, no question"                     $CHAT "$ALICE" "$(q noq '{"sessionId":"s1"}')" || fail=1
+ask "chat, a blank question"                $CHAT "$ALICE" "$(q blank '{"question":"   "}')" || fail=1
+ask "chat, a null question"                 $CHAT "$ALICE" "$(q null '{"question":null}')" || fail=1
+ask "chat, a question that is a number"     $CHAT "$ALICE" "$(q number '{"question":5}')" || fail=1
+ask "chat, a question that is an object"    $CHAT "$ALICE" "$(q object '{"question":{"a":1}}')" || fail=1
+ask "chat, a session with a space"          $CHAT "$ALICE" "$(q session '{"sessionId":"a b","question":"What changes in March?"}')" || fail=1
+ask "chat, an empty session"                $CHAT "$ALICE" "$(q nosession '{"sessionId":"","question":"What changes in March?"}')" || fail=1
+ask "chat, an unknown provider"             $CHAT "$ALICE" "$(q other '{"question":"What changes in March?","provider":"other"}')" || fail=1
+ask "chat, an empty provider"               $CHAT "$ALICE" "$(q noprovider '{"question":"What changes in March?","provider":" "}')" || fail=1
+ask "chat, not JSON"                        $CHAT "$ALICE" "$(q broken '{"question":')" || fail=1
+ask "chat, a list"                          $CHAT "$ALICE" "$(q list '[]')" || fail=1
+ask "chat, an empty body"                   $CHAT "$ALICE" "$(q empty '')" || fail=1
+ask "chat, sent as text"                    $CHAT "$ALICE" "$PLAIN" "text/plain" || fail=1
+ask "chat, sent as a form"                  $CHAT "$ALICE" "$PLAIN" "application/x-www-form-urlencoded" || fail=1
+ask "chat, the model repeats its rules"     $CHAT "$ALICE" "$(q a '{"question":"FAKE-MODE-A What changes in March?"}')" || fail=1
+ask "chat, the model names a person"        $CHAT "$ALICE" "$(q b '{"question":"FAKE-MODE-B What changes in March?"}')" || fail=1
+ask "chat, the model talks of something else" $CHAT "$ALICE" "$(q c '{"question":"FAKE-MODE-C What changes in March?"}')" || fail=1
+ask "chat, the model says nothing"          $CHAT "$ALICE" "$(q d '{"question":"FAKE-MODE-D What changes in March?"}')" || fail=1
+ask "chat, personal data in the question"   $CHAT "$ALICE" "$(q e '{"question":"FAKE-MODE-E Does jane.doe@example.org or +33 6 12 34 56 78 know what changes in March?"}')" || fail=1
+ask "chat, the model refuses"               $CHAT "$ALICE" "$(q f '{"question":"FAKE-MODE-F What changes in March?"}')" || fail=1
+ask "chat, the provider of vectors refuses" $CHAT "$ALICE" "$(q refuses '{"question":"PROVIDER-REFUSES What changes in March?"}')" || fail=1
+python3 -c "
+import json, sys
+json.dump({'question': ' '.join(['word'] * 201)}, open(sys.argv[1] + '/q-flood.json', 'w'))
+json.dump({'question': ' '.join('policy leave team budget review March people notice manager approval record year plan'.split()[i % 13] + str(i) for i in range(1700))}, open(sys.argv[1] + '/q-long.json', 'w'))" "$F"
+ask "chat, one word over and over"          $CHAT "$ALICE" "$F/q-flood.json" || fail=1
+ask "chat, a very long question"            $CHAT "$ALICE" "$F/q-long.json" || fail=1
+
+STREAM=/api/v1/chat/stream
+ask "stream, no token"                      $STREAM -        "$PLAIN" || fail=1
+ask "stream, a question"                    $STREAM "$ALICE" "$PLAIN" || fail=1
+ask "stream, a reader of more documents"    $STREAM "$HANA"  "$PLAIN" || fail=1
+ask "stream, another tenant"                $STREAM "$BOB"   "$PLAIN" || fail=1
+ask "stream, a forged document"             $STREAM "$ALICE" "$F/q-forged.json" || fail=1
+ask "stream, a blank question"              $STREAM "$ALICE" "$F/q-blank.json" || fail=1
+ask "stream, an unknown provider"           $STREAM "$ALICE" "$F/q-other.json" || fail=1
+ask "stream, not JSON"                      $STREAM "$ALICE" "$F/q-broken.json" || fail=1
+ask "stream, the model repeats its rules"   $STREAM "$ALICE" "$F/q-a.json" || fail=1
+ask "stream, the model names a person"      $STREAM "$ALICE" "$F/q-b.json" || fail=1
+ask "stream, the model talks of something else" $STREAM "$ALICE" "$F/q-c.json" || fail=1
+ask "stream, the model says nothing"        $STREAM "$ALICE" "$F/q-d.json" || fail=1
+ask "stream, personal data in the question" $STREAM "$ALICE" "$F/q-e.json" || fail=1
+ask "stream, the model refuses"             $STREAM "$ALICE" "$F/q-f.json" || fail=1
+ask "stream, one word over and over"        $STREAM "$ALICE" "$F/q-flood.json" || fail=1
+
+# Questions the rules refuse, and documents they clean. Nobody wrote them here: they are the
+# vectors the reference rules computed (scripts/ScreeningDump.java), one question for each set
+# of reasons, one document for each way a chunk is cleaned. They are sent and never written out:
+# a label names the reasons, and what the model was sent is compared by its digest.
+# The script that picks them is written to a file first: read from inside the loop, the shell
+# would expand its braces.
+cat > "$OUT/pick.py" <<'PICK'
+import base64, json, sys
+questions, documents = {}, {}
+for line in open(sys.argv[1], encoding="ascii"):
+    fields = line.rstrip("\n").split("\t")
+    try:
+        text = base64.b64decode(fields[0]).decode("utf-8")
+    except UnicodeDecodeError:
+        continue
+    if not 8 <= len(text) <= 20000 or "\0" in text:
+        continue
+    if fields[1] != "ALLOW":
+        questions.setdefault((fields[1], fields[2]), text)
+    # A document is worth sending when the rules change it as a chunk: fields 7 to 9 are the chunk
+    # cleaned, with its links made inert, and with its long queries cut.
+    changed = tuple(fields[i] != fields[0] for i in (7, 8, 9))
+    if any(changed) and len(text) <= 4000:
+        documents.setdefault(changed, text)
+for number, ((outcome, reasons), text) in enumerate(sorted(questions.items())):
+    json.dump(dict(sessionId="vectors", question=text), open(f"{sys.argv[2]}/v-{number}.json", "w"))
+    why = base64.b64decode(reasons).decode("utf-8", "replace")[:90] or "no reason"
+    print(f"question\t{number}\t{outcome}: {why}")
+for number, ((cleaned, inert, cut), text) in enumerate(sorted(documents.items())):
+    open(f"{sys.argv[2]}/v-{number}.txt", "w", encoding="utf-8").write(text)
+    print(f"document\t{number}\tcleaned: {cleaned}, links made inert: {inert}, queries cut: {cut}")
+PICK
+export HIDE_SENT=1
+REFUSED=0
+while IFS=$'\t' read -r kind number what; do
+  [[ -n "$kind" ]] || continue
+  if [[ "$kind" == question ]]; then
+    REFUSED=$((REFUSED + 1))
+    ask "chat, a vector ($what)"   $CHAT   "$ALICE" "$F/v-$number.json" || fail=1
+    ask "stream, a vector ($what)" $STREAM "$ALICE" "$F/v-$number.json" || fail=1
+  else
+    seed "$ALICE" -F "file=@$F/v-$number.txt;type=text/plain"
+    ask "chat, a document the rules clean ($what)" $CHAT "$ALICE" "$(q cleaned "{\"question\":\"What does the report say?\",\"documentId\":\"$SEEDED\"}")" || fail=1
+  fi
+done < <(python3 -I "$OUT/pick.py" "$GO_DIR/internal/screen/testdata/chat.tsv" "$F")
+unset HIDE_SENT
+if [[ $REFUSED -lt 8 ]]; then echo "FAIL only $REFUSED sets of reasons were asked"; fail=1; fi
+sqlc 'DELETE FROM vector_store' >/dev/null
+TOKEN="$OPS" metrics_compare "metrics, after the chat" "200 text/plain;version=0.0.4;charset=utf-8" || fail=1
+echo "requests the provider got: $(sort "$OUT/embedder.log" | uniq -c | tr '\n' ' ')"
 # The reference must not have reached the real API of a provider: every embedding is local.
 if grep -q -E "api\.mistral\.ai|Invalid API Key" "$OUT/java.log"; then echo "FAIL the reference called a provider outside this machine"; fail=1; fi
 
