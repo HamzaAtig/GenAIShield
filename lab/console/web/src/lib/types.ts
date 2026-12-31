@@ -1,8 +1,8 @@
 export type Severity = "critical" | "high" | "medium" | "low";
 export type Lang = "en" | "fr";
 
-export interface Verdict { finding: string; name: string; ok: boolean; detail: string }
-export interface Limit { finding: string; name: string; held: boolean; detail: string }
+export interface Verdict { finding: string; name: string; ok: boolean; detail: string; evidence?: string[] }
+export interface Limit { finding: string; name: string; held: boolean; detail: string; evidence?: string[] }
 export interface CheckRef { finding: string; name: string }
 export interface Version { commit: string; subject: string; date: string }
 
@@ -17,6 +17,32 @@ export interface RunSummary {
   worst: Severity | null;
   duration: number | null;
   version: Version;
+  /** A run of the battery in the lab machine, or a campaign on a declared target. */
+  kind: "battery" | "campaign";
+  target: { id: string; name: string; environment: string } | null;
+}
+
+/** One request a check sent and what came back, kept without any secret. */
+export interface Exchange {
+  id: string; note: string; method: string; url: string; sent: Record<string, string>; sentBody: string;
+  status: number; headers: Record<string, string>; body: string; ms: number;
+}
+export interface PlanRow { check: string; group: string; layer: string; state: "played" | "skipped"; reason: string; selectedBy: string[] }
+export interface Fact { kind: string; value: string; evidence: string[]; technology: string | null; declared: boolean | null }
+export interface Capability { id: string; by: string; check: string; evidence: string[] }
+export interface Campaign {
+  steering: string; layers: string[]; plan: PlanRow[]; stack: { declared: string[]; discovered: string[] };
+  facts: Fact[]; notes: { code: string; about: string }[]; capabilities: Capability[]; requests: number; evidence: Exchange[];
+}
+export interface Subject { id: string; kind: "battery" | "campaign"; name: string; runs: number; latestAt: string }
+
+/** What a campaign would play on a target, known before any request. */
+export interface PreviewRow {
+  check: string; group: string; layer: string; selectedBy: string[]; always: boolean; candidates: string[]; missing: string[];
+  state: "ready" | "missing" | "discovery";
+}
+export interface Preview {
+  blocked: string | null; layers: { id: string; written: boolean }[]; checks: PreviewRow[]; notes: { code: string; about: string }[];
 }
 
 export interface Changes { regressed: CheckRef[]; fixed: CheckRef[]; added: CheckRef[]; removed: CheckRef[] }
@@ -28,10 +54,11 @@ export interface RunDetail extends Omit<RunSummary, "limits"> {
   previous: RunSummary | null;
   next: string | null;
   changes: Changes | null;
+  campaign?: Campaign;
 }
 
 export interface RunPage { total: number; page: number; pages: number; size: number; items: RunSummary[] }
-export interface Overview { latest: RunDetail | null; trend: RunSummary[] }
+export interface Overview { latest: RunDetail | null; trend: RunSummary[]; subject: string; subjects: Subject[] }
 
 export interface GuideGroup {
   title: string;
@@ -44,6 +71,10 @@ export interface GuideGroup {
   family?: string;
   severity?: Severity;
   read?: string[];
+  /** The layer of a target this group belongs to. The groups of the lab battery have none. */
+  layer?: string;
+  /** The correction in the words of a product, shown when the target is made of it. */
+  fixBy?: Record<string, string>;
 }
 export interface GuideLang {
   families: Record<string, string>;
@@ -51,6 +82,7 @@ export interface GuideLang {
   groups: Record<string, GuideGroup>;
   references?: Record<string, { title: string; url: string }>;
   checks?: Record<string, string>;
+  layers?: Record<string, string>;
 }
 export interface Guides { en: GuideLang; fr: GuideLang }
 
@@ -58,6 +90,8 @@ export type StepState = "pending" | "running" | "done" | "failed" | "stopped";
 export interface LaunchState {
   run: {
     state: "idle" | "running" | "done" | "failed" | "stopped";
+    kind: "battery" | "campaign";
+    target: { id: string; name: string } | null;
     startedAt: string | null;
     endedAt: string | null;
     resultId: string | null;

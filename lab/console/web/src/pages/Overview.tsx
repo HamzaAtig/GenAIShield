@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { usePrefs } from "../lib/prefs";
 import { byFamily, bySeverity, useGuide } from "../lib/guide";
 import { useData } from "../lib/useData";
@@ -6,12 +6,14 @@ import { dateTime } from "../lib/format";
 import { POSTURE_TONE, postureOf } from "../lib/posture";
 import type { Overview as OverviewData } from "../lib/types";
 import { ChecksChart, FailuresChart } from "../components/charts";
-import { Button, Failed, FamilyTable, Loading, Mark, Notice, PageHeader, Panel, SeverityBadge, Stat, StateWord, TONE_TEXT, VersionText } from "../components/ui";
+import { Button, Failed, FamilyTable, Loading, Mark, Notice, PageHeader, Panel, SeverityBadge, Stat, StateWord, SubjectText, TONE_TEXT } from "../components/ui";
 
 export default function Overview() {
   const { t, lang } = usePrefs();
   const guide = useGuide();
-  const { data, error, loading, reload } = useData<OverviewData>("/api/overview");
+  // The subject lives in the address: the lab copy, or a target a campaign was played on.
+  const [params, setParams] = useSearchParams();
+  const { data, error, loading, reload } = useData<OverviewData>(`/api/overview?subject=${encodeURIComponent(params.get("subject") ?? "")}`);
 
   if (error !== null) return <Failed onRetry={reload} />;
   if (loading && !data) return <Loading />;
@@ -38,6 +40,15 @@ export default function Overview() {
   return (
     <>
       <PageHeader title={t("overview.title")} subtitle={t("overview.subtitle", { date: dateTime(run.at, lang) })}>
+        {(data?.subjects.length ?? 0) > 1 && (
+          <label className="flex items-center gap-2">
+            <span className="text-xs text-lab-muted">{t("history.subject")}</span>
+            <select value={data!.subject} onChange={(e) => setParams({ subject: e.target.value }, { replace: true })}
+                    className="bg-lab-surface border border-lab-border rounded px-2 py-1.5 text-lab-ink max-w-[14rem]">
+              {data!.subjects.map((s) => <option key={s.id} value={s.id}>{s.kind === "battery" ? t("targets.lab") : s.name}</option>)}
+            </select>
+          </label>
+        )}
         <Link to={`/runs/${run.id}`}><Button>{t("common.open")}</Button></Link>
         <Link to="/launch"><Button tone="primary">{t("nav.launch")}</Button></Link>
       </PageHeader>
@@ -56,7 +67,7 @@ export default function Overview() {
         <Stat label={t("overview.limits")} value={openLimits.length} hint={t("overview.limits.hint")} />
       </div>
 
-      <div className="mb-4 text-lab-muted">{t("posture.caveat")}</div>
+      <div className="mb-4 text-lab-muted">{t(run.kind === "campaign" ? "posture.caveat.campaign" : "posture.caveat")}</div>
 
       <div className="grid lg:grid-cols-3 gap-4 mb-4">
         <Panel title={t("overview.priorities")} className="lg:col-span-2">
@@ -94,8 +105,8 @@ export default function Overview() {
             </ul>
           )}
           <div className="mt-3 pt-3 border-t border-lab-border text-xs">
-            <div className="text-lab-muted mb-0.5">{t("common.version")}</div>
-            <VersionText version={run.version} />
+            <div className="text-lab-muted mb-0.5">{t(run.kind === "campaign" ? "draft.target" : "common.version")}</div>
+            <SubjectText run={run} />
           </div>
         </Panel>
       </div>

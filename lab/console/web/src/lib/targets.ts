@@ -18,6 +18,14 @@ export interface Target {
   hosts: string;
   ports: string;
   adminEndpoints: string;
+  /** Routes that answer on purpose, to catch who opens them. A campaign does not open them. */
+  decoyPaths: string;
+  /** What the identity checks need: who issues the tokens, the client of the application, where a login returns,
+   *  and a route that only reads. */
+  issuer: string;
+  clientId: string;
+  redirectUri: string;
+  probePath: string;
   /** What the target is made of: ids of the closed lists. A layer left empty is to be discovered. */
   stack: string[];
   ranges: string;
@@ -37,7 +45,7 @@ export type Missing = "name" | "address" | "authorized";
 export function emptyTarget(): Target {
   return {
     id: `t${Date.now().toString(36)}`, name: "", environment: "test", description: "", appType: "assistant", appUrls: "",
-    apiBase: "", openapi: "", apiInclude: "", apiExclude: "", hosts: "", ports: "", adminEndpoints: "", stack: [],
+    apiBase: "", openapi: "", apiInclude: "", apiExclude: "", hosts: "", ports: "", adminEndpoints: "", decoyPaths: "", issuer: "", clientId: "", redirectUri: "", probePath: "", stack: [],
     ranges: "", origin: "inside", partners: [], accounts: [], window: "", maxRate: "5", destructive: false, contact: "",
     authorized: false, authorizationRef: "",
   };
@@ -47,7 +55,7 @@ export const lines = (text: string) => text.split("\n").map((line) => line.trim(
 
 /** The addresses a test may send to: nothing else is in scope. */
 export function addresses(target: Target): string[] {
-  return [...lines(target.appUrls), ...lines(target.apiBase), ...lines(target.hosts)];
+  return [...lines(target.appUrls), ...lines(target.apiBase), ...lines(target.hosts), ...lines(target.issuer)];
 }
 
 /** What stops a target from being used. A target needs little: a name, one address, and the right to test it. */

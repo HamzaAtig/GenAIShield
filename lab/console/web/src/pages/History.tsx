@@ -4,8 +4,8 @@ import { Search } from "lucide-react";
 import { usePrefs } from "../lib/prefs";
 import { useData } from "../lib/useData";
 import { dateTime, duration } from "../lib/format";
-import type { RunPage } from "../lib/types";
-import { Button, Failed, Loading, PageHeader, Pagination, Panel, SeverityBadge, StateWord, VersionText } from "../components/ui";
+import type { RunPage, Subject } from "../lib/types";
+import { Button, Failed, Loading, PageHeader, Pagination, Panel, SeverityBadge, StateWord, SubjectText } from "../components/ui";
 
 const FIELD = "bg-lab-surface border border-lab-border rounded px-2 py-1.5 text-lab-ink placeholder:text-lab-muted";
 
@@ -33,9 +33,11 @@ export default function History() {
   const query = new URLSearchParams({
     q: params.get("q") ?? "", from: params.get("from") ?? "", to: params.get("to") ?? "",
     status: params.get("status") ?? "all", page: params.get("page") ?? "1", size: params.get("size") ?? "10",
+    subject: params.get("subject") ?? "",
   });
+  const { data: subjects } = useData<{ items: Subject[] }>("/api/subjects");
   const { data, error, loading, reload } = useData<RunPage>(`/api/runs?${query}`);
-  const filtered = ["q", "from", "to", "status"].some((key) => params.get(key));
+  const filtered = ["q", "from", "to", "status", "subject"].some((key) => params.get(key));
 
   return (
     <>
@@ -61,6 +63,15 @@ export default function History() {
             <input type="date" value={params.get("to") ?? ""} min={params.get("from") ?? undefined}
                    onChange={(e) => set({ to: e.target.value })} className={FIELD} />
           </label>
+          {(subjects?.items.length ?? 0) > 1 && (
+            <label>
+              <span className="block mb-1 text-xs text-lab-muted">{t("history.subject")}</span>
+              <select value={params.get("subject") ?? ""} onChange={(e) => set({ subject: e.target.value })} className={`${FIELD} max-w-[14rem]`}>
+                <option value="">{t("history.subject.all")}</option>
+                {subjects!.items.map((s) => <option key={s.id} value={s.id}>{s.kind === "battery" ? t("targets.lab") : s.name}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             <span className="block mb-1 text-xs text-lab-muted">{t("history.status")}</span>
             <select value={params.get("status") ?? "all"} onChange={(e) => set({ status: e.target.value === "all" ? "" : e.target.value })} className={FIELD}>
@@ -102,7 +113,7 @@ export default function History() {
                         onKeyDown={(e) => { if (e.key === "Enter") navigate(`/runs/${run.id}`); }}
                         className="border-t border-lab-border cursor-pointer hover:bg-lab-bg focus-visible:bg-lab-bg">
                       <td className="py-2 pr-3 whitespace-nowrap text-lab-ink">{dateTime(run.at, lang)}</td>
-                      <td className="py-2 pr-3"><VersionText version={run.version} stacked /></td>
+                      <td className="py-2 pr-3"><SubjectText run={run} stacked /></td>
                       <td className="py-2 pr-3">
                         {run.failed === 0
                           ? <StateWord kind="check" tone="success">{t("history.result.clean", { passed: run.passed, total: run.total })}</StateWord>

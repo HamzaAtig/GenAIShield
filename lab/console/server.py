@@ -7,6 +7,7 @@ It serves the pages built in lab/console/web/dist and a small API:
   one run compared with the one before
   the start and the stop of a run (lab.sh run), with its progress
   the test targets a person describes, made of the closed lists of stack.json
+  the campaigns played on such a target (campaign.py), with their plan and their progress
 
 Only the standard library. It listens on 127.0.0.1 only. Every API call needs the token printed
 at start: another program of this Mac, or a page of another site, cannot start a run. The token is
@@ -45,8 +46,14 @@ DIST = os.path.join(HERE, "web", "dist")
 GUIDE = os.path.join(LAB, "guest", "guide.json")
 GUIDE_FR = os.path.join(LAB, "guest", "guide.fr.json")
 STACK = os.path.join(HERE, "stack.json")
+sys.path.insert(0, HERE)        # started with -I: the folder of this program is not on the path
 
-RESULT_FILE = re.compile(r"^(\d{8})-(\d{6})-([a-z]+)-probes\.json$")
+import campaign  # noqa: E402
+
+# A run of the battery in the lab machine, or a campaign on a declared target.
+RESULT_FILE = re.compile(r"^(\d{8})-(\d{6})-(?:([a-z]+)-probes|campaign)\.json$")
+WRITTEN = re.compile(r"Written: lab/results/(\d{8}-\d{6})-(?:[a-z]+-probes|campaign)\.json")
+LAB_SUBJECT = "lab"
 STEPS = ("reset", "prepare", "start", "probes", "stop")
 RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 PAGE_MAX = 50
@@ -58,8 +65,21 @@ def read_json(path):
 
 
 def guides():
+    """The guide of the battery and the one of the campaigns, as one, in English and in French."""
     fr = read_json(GUIDE_FR) if os.path.exists(GUIDE_FR) else {"groups": {}, "checks": {}, "families": {}, "severities": {}}
-    return read_json(GUIDE), fr
+    en, more = read_json(GUIDE), campaign.guide()
+    en["references"].update(more["references"])
+    en["layers"] = {layer: text["en"] for layer, text in more["layers"].items()}
+    fr["layers"] = {layer: text["fr"] for layer, text in more["layers"].items()}
+    for tag, group in more["groups"].items():
+        for lang, into in (("en", en), ("fr", fr)):
+            texts = {field: group[field][lang] for field in ("title", "goal", "how", "attack", "control", "fix", "limits")
+                     if field in group}
+            texts["fixBy"] = {tech: text[lang] for tech, text in group["fixBy"].items()}
+            into["groups"][tag] = texts
+        en["groups"][tag].update({field: group[field] for field in ("family", "severity", "read", "layer")})
+        fr["checks"].update({text["en"]: text["fr"] for text in group["checks"].values()})
+    return en, fr
 
 
 def worst_of(failed, guide):
@@ -90,10 +110,14 @@ class Index:
         self.lock = threading.Lock()
         os.makedirs(results, exist_ok=True)
         with self.db() as db:
+            # The index is only a copy of the files: an older shape of it is thrown away and built again.
+            if "target_id" not in [row["name"] for row in db.execute("PRAGMA table_info(run)")]:
+                db.execute("DROP TABLE IF EXISTS run")
             db.execute("""CREATE TABLE IF NOT EXISTS run (
                 id TEXT PRIMARY KEY, file TEXT NOT NULL, mtime REAL NOT NULL, at TEXT NOT NULL,
                 commit_id TEXT, subject TEXT, commit_date TEXT, mode TEXT, passed INTEGER, total INTEGER,
-                failed INTEGER, limits INTEGER, worst TEXT, duration INTEGER, search TEXT)""")
+                failed INTEGER, limits INTEGER, worst TEXT, duration INTEGER, search TEXT,
+                kind TEXT, target_id TEXT, target_name TEXT, environment TEXT)""")
 
     @contextlib.contextmanager
     def db(self):
@@ -130,19 +154,26 @@ class Index:
                 failed = [v for v in verdicts if not v.get("ok")]
                 limits = [m for m in run.get("limits", []) if not m.get("held")]
                 # A demo run names its version itself: its commit does not exist.
-                subject, commit_date = ((run["commitSubject"], run.get("commitDate", "")) if run.get("commitSubject")
-                                        else commit_facts(run.get("commit")))
-                words = [subject, run.get("commit", "")]
+                target = run.get("target") if run.get("kind") == "campaign" else None
+                if target:
+                    subject, commit_date, mode = "", "", run.get("steering", "self")
+                elif run.get("commitSubject"):
+                    subject, commit_date = run["commitSubject"], run.get("commitDate", "")
+                else:
+                    subject, commit_date = commit_facts(run.get("commit"))
+                words = [subject, run.get("commit", ""), target["name"] if target else ""]
                 for v in failed:
                     words += [v["name"], fr["checks"].get(v["name"], ""),
                               guide["groups"].get(v["finding"], {}).get("title", ""),
                               fr["groups"].get(v["finding"], {}).get("title", "")]
-                db.execute("INSERT OR REPLACE INTO run VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                db.execute("INSERT OR REPLACE INTO run VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
                     f"{day}-{clock}", name, mtime,
                     f"{day[:4]}-{day[4:6]}-{day[6:]}T{clock[:2]}:{clock[2:4]}:{clock[4:]}",
                     run.get("commit", ""), subject, commit_date, run.get("sentinelMode", mode),
                     len(verdicts) - len(failed), len(verdicts), len(failed), len(limits), worst_of(failed, guide),
-                    run.get("durationSeconds"), " ".join(words).lower()))
+                    run.get("durationSeconds"), " ".join(words).lower(),
+                    "campaign" if target else "battery", target["id"] if target else LAB_SUBJECT,
+                    target["name"] if target else "", target.get("environment", "") if target else ""))
             for name in set(known) - present:
                 db.execute("DELETE FROM run WHERE file = ?", (name,))
 
@@ -150,9 +181,23 @@ class Index:
     def summary(row):
         return {"id": row["id"], "at": row["at"], "mode": row["mode"], "passed": row["passed"], "total": row["total"],
                 "failed": row["failed"], "limits": row["limits"], "worst": row["worst"], "duration": row["duration"],
-                "version": {"commit": row["commit_id"], "subject": row["subject"], "date": row["commit_date"]}}
+                "version": {"commit": row["commit_id"], "subject": row["subject"], "date": row["commit_date"]},
+                "kind": row["kind"],
+                "target": {"id": row["target_id"], "name": row["target_name"], "environment": row["environment"]}
+                if row["kind"] == "campaign" else None}
 
-    def runs(self, q="", since="", until="", status="all", page=1, size=10):
+    def subjects(self):
+        """What has results: the lab copy, and each target a campaign was played on. The newest first."""
+        self.sync()
+        with self.db() as db:
+            rows = db.execute("SELECT target_id, kind, max(at) AS at, count(*) AS runs FROM run GROUP BY target_id "
+                              "ORDER BY at DESC").fetchall()
+            names = {row["target_id"]: row["target_name"] for row in
+                     db.execute("SELECT target_id, target_name FROM run ORDER BY at ASC")}
+        return [{"id": row["target_id"], "kind": row["kind"], "name": names.get(row["target_id"], ""), "runs": row["runs"],
+                 "latestAt": row["at"]} for row in rows]
+
+    def runs(self, q="", since="", until="", status="all", page=1, size=10, subject=""):
         """One page of runs, newest first. since and until are days (YYYY-MM-DD), both included."""
         self.sync()
         where, args = [], []
@@ -165,6 +210,9 @@ class Index:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", until):
             where.append("at <= ?")
             args.append(until + "T23:59:59")
+        if subject:
+            where.append("target_id = ?")
+            args.append(subject)
         if status == "failing":
             where.append("failed > 0")
         elif status == "clean":
@@ -186,12 +234,19 @@ class Index:
             row = db.execute("SELECT * FROM run WHERE id = ?", (run_id,)).fetchone()
             if row is None:
                 return None
-            before = db.execute("SELECT * FROM run WHERE at < ? ORDER BY at DESC LIMIT 1", (row["at"],)).fetchone()
-            after = db.execute("SELECT id FROM run WHERE at > ? ORDER BY at ASC LIMIT 1", (row["at"],)).fetchone()
+            # A run is compared with the one before on the same subject: the lab copy, or the same target.
+            before = db.execute("SELECT * FROM run WHERE at < ? AND target_id = ? ORDER BY at DESC LIMIT 1",
+                                (row["at"], row["target_id"])).fetchone()
+            after = db.execute("SELECT id FROM run WHERE at > ? AND target_id = ? ORDER BY at ASC LIMIT 1",
+                               (row["at"], row["target_id"])).fetchone()
         data = read_json(os.path.join(self.results, row["file"]))
         out = self.summary(row)
         out["verdicts"] = data["verdicts"]
         out["limits"] = data.get("limits", [])
+        if row["kind"] == "campaign":
+            out["campaign"] = {field: data.get(field, default) for field, default in (
+                ("steering", "self"), ("layers", []), ("plan", []), ("stack", {"declared": [], "discovered": []}),
+                ("facts", []), ("notes", []), ("capabilities", []), ("requests", 0), ("evidence", []))}
         out["previous"] = self.summary(before) if before else None
         out["next"] = after["id"] if after else None
         out["changes"] = None
@@ -200,12 +255,15 @@ class Index:
             out["changes"] = compare(old["verdicts"], data["verdicts"])
         return out
 
-    def overview(self, last=30):
-        self.sync()
+    def overview(self, subject="", last=30):
+        """The latest run of one subject and its trend. With no subject: the one with the newest result."""
+        subjects = self.subjects()
+        if subject not in [s["id"] for s in subjects]:
+            subject = subjects[0]["id"] if subjects else LAB_SUBJECT
         with self.db() as db:
-            rows = db.execute("SELECT * FROM run ORDER BY at DESC LIMIT ?", (last,)).fetchall()
+            rows = db.execute("SELECT * FROM run WHERE target_id = ? ORDER BY at DESC LIMIT ?", (subject, last)).fetchall()
         trend = [self.summary(r) for r in reversed(rows)]
-        return {"latest": self.run(rows[0]["id"]) if rows else None, "trend": trend}
+        return {"latest": self.run(rows[0]["id"]) if rows else None, "trend": trend, "subject": subject, "subjects": subjects}
 
 
 def compare(old, new):
@@ -237,9 +295,12 @@ class Targets:
     """
     TEXTS = {"name": 120, "description": 300, "appUrls": 2000, "apiBase": 300, "openapi": 300, "apiInclude": 2000,
              "apiExclude": 2000, "hosts": 2000, "ports": 200, "adminEndpoints": 300, "ranges": 2000, "window": 200,
-             "maxRate": 6, "contact": 200, "authorizationRef": 200}
+             "maxRate": 6, "contact": 200, "authorizationRef": 200, "issuer": 300, "clientId": 120, "redirectUri": 300,
+             "probePath": 300, "decoyPaths": 1000}
     ROWS = {"partners": ("name", "url"), "accounts": ("name", "role", "tenant", "secretRef")}
     ID = re.compile(r"^t[a-z0-9]{1,20}$")
+    # Where a secret is kept, never the secret: a token typed here would be written to a file.
+    SECRET = re.compile(r"^(|env:[A-Za-z_][A-Za-z0-9_]*|file:[^\n]+)$")
 
     def __init__(self, path, catalogue=None):
         self.path = path
@@ -287,6 +348,10 @@ class Targets:
                                                     for c in columns):
                     raise ValueError(field)
                 kept = {c: row.get(c, "").strip() for c in columns}
+                if field == "accounts":
+                    kept["role"] = kept["role"] or self.catalogue["accountRoles"][0]
+                    if kept["role"] not in self.catalogue["accountRoles"] or not self.SECRET.match(kept["secretRef"]):
+                        raise ValueError(field)
                 if field == "partners":
                     # A partner is out of scope unless the person says it agreed.
                     kept["allowed"] = row.get("allowed") is True
@@ -310,6 +375,10 @@ class Targets:
             self.write([t for t in targets if t["id"] != target_id] + [target])
         return target
 
+    def one(self, target_id):
+        with self.lock:
+            return next((t for t in self.read() if t.get("id") == target_id), None)
+
     def delete(self, target_id):
         with self.lock:
             targets = self.read()
@@ -320,7 +389,7 @@ class Targets:
 
 
 class Launcher:
-    """Starts lab.sh run, follows its steps, stops it. One run at a time."""
+    """Starts lab.sh run, or a campaign on a target. Follows its steps, stops it. One at a time."""
 
     def __init__(self, command=None, turn_off=True):
         self.command = command or [os.path.join(LAB, "lab.sh"), "run"]
@@ -330,9 +399,9 @@ class Launcher:
         self.state = self.fresh("idle")
 
     @staticmethod
-    def fresh(state):
-        return {"state": state, "startedAt": None, "endedAt": None, "resultId": None, "exitCode": None,
-                "steps": [{"name": name, "state": "pending", "seconds": None} for name in STEPS],
+    def fresh(state, kind="battery", target=None, steps=STEPS):
+        return {"state": state, "kind": kind, "target": target, "startedAt": None, "endedAt": None, "resultId": None,
+                "exitCode": None, "steps": [{"name": name, "state": "pending", "seconds": None} for name in steps],
                 "log": collections.deque(maxlen=300)}
 
     def snapshot(self):
@@ -346,14 +415,15 @@ class Launcher:
                 step.pop("since", None)
             return state
 
-    def start(self):
+    def start(self, command=None, target=None):
+        """Starts the battery, or the given campaign command on the named target."""
         with self.lock:
             if self.process is not None and self.process.poll() is None:
                 return False
-            self.state = self.fresh("running")
+            self.state = self.fresh("running", "campaign", target, campaign.STEPS) if command else self.fresh("running")
             self.state["startedAt"] = time.strftime("%Y-%m-%dT%H:%M:%S")
             # Its own process group: stopping the run stops lab.sh and what it started.
-            self.process = subprocess.Popen(self.command, cwd=LAB, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            self.process = subprocess.Popen(command or self.command, cwd=LAB, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                             stdin=subprocess.DEVNULL, text=True, start_new_session=True)
             threading.Thread(target=self.follow, args=(self.process,), daemon=True).start()
             return True
@@ -370,7 +440,10 @@ class Launcher:
             line = line.rstrip("\n")
             with self.lock:
                 self.state["log"].append(line)
-                if line.startswith("== step "):
+                if line.startswith("== steps "):
+                    self.state["steps"] = [{"name": name, "state": "pending", "seconds": None}
+                                           for name in line[9:].strip().split(",") if name]
+                elif line.startswith("== step "):
                     self.close_step("done")
                     for step in self.state["steps"]:
                         if step["name"] == line[8:].strip():
@@ -379,7 +452,7 @@ class Launcher:
                     self.close_step("done")
                     finished = True
                 else:
-                    written = re.search(r"Written: lab/results/(\d{8}-\d{6})-[a-z]+-probes\.json", line)
+                    written = WRITTEN.search(line)
                     if written:
                         self.state["resultId"] = written.group(1)
         process.stdout.close()
@@ -399,12 +472,13 @@ class Launcher:
                 return False
             self.state["state"] = "stopped"
             self.close_step("stopped")
+            battery = self.state["kind"] == "battery"
         try:
             os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-        # The machine is turned off whatever lab.sh was doing when it was stopped.
-        if self.turn_off:
+        # The machine is turned off whatever lab.sh was doing when it was stopped. A campaign started no machine.
+        if self.turn_off and battery:
             subprocess.run([os.path.join(LAB, "lab.sh"), "stop"], cwd=LAB, capture_output=True, timeout=120)
         return True
 
@@ -447,7 +521,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     index = None
     launcher = None
     targets = None
+    results = RESULTS
     lab = staticmethod(lab_state)
+    before_campaign = staticmethod(lambda: None)
 
     def log_message(self, *args):
         pass
@@ -499,10 +575,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 en, fr = guides()
                 return self.send(200, {"en": en, "fr": fr})
             if url.path == "/api/overview":
-                return self.send(200, self.index.overview())
+                return self.send(200, self.index.overview(one("subject")[:40]))
+            if url.path == "/api/subjects":
+                return self.send(200, {"items": self.index.subjects()})
             if url.path == "/api/runs":
                 return self.send(200, self.index.runs(one("q")[:200], one("from"), one("to"), one("status", "all"),
-                                                      number("page", 1), number("size", 10)))
+                                                      number("page", 1), number("size", 10), one("subject")[:40]))
             if url.path.startswith("/api/runs/"):
                 run_id = url.path[len("/api/runs/"):]
                 found = self.index.run(run_id) if re.fullmatch(r"\d{8}-\d{6}", run_id) else None
@@ -513,6 +591,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, self.targets.catalogue)
             if url.path == "/api/targets":
                 return self.send(200, {"items": self.targets.all()})
+            plan = re.fullmatch(r"/api/targets/(t[a-z0-9]{1,20})/plan", url.path)
+            if plan:
+                target = self.targets.one(plan.group(1))
+                return self.send(200, campaign.preview(target)) if target else self.send(404, {"error": "not_found"})
         except (OSError, ValueError, KeyError, sqlite3.Error) as e:
             print(f"console: {url.path}: {type(e).__name__}: {e}", file=sys.stderr)
             return self.send(500, {"error": "internal_error"})
@@ -527,6 +609,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)) or b"{}")
         except ValueError:
             return self.send(400, {"error": "bad_request"})
+        if self.path == "/api/launch" and body.get("mode") == "campaign":
+            return self.launch_campaign(body)
         if self.path == "/api/launch":
             lab = self.lab()
             if not lab["machineReady"]:
@@ -542,6 +626,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/launch/stop":
             return self.send(200, {"stopped": self.launcher.stop(), "run": self.launcher.snapshot()})
         self.send(404, {"error": "not_found"})
+
+    def launch_campaign(self, body):
+        """Starts the checks of the engine on a declared target. The target itself says whether it may be tested."""
+        target = self.targets.one(body.get("target")) if isinstance(body.get("target"), str) else None
+        if target is None:
+            return self.send(404, {"error": "not_found"})
+        reason = campaign.blocked(target)
+        if reason:
+            return self.send(409, {"error": reason})
+        self.before_campaign()
+        steering = "human" if body.get("steering") == "human" else "self"
+        command = [sys.executable, "-I", os.path.join(HERE, "campaign.py"), self.targets.path, target["id"], self.results,
+                   "--steering", steering]
+        if not self.launcher.start(command, {"id": target["id"], "name": target["name"]}):
+            return self.send(409, {"error": "already_running"})
+        return self.send(202, {"run": self.launcher.snapshot()})
 
     def target_id(self):
         """The id in /api/targets/<id>, after the checks every call that changes something goes through."""
@@ -591,6 +691,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200, f.read(), kind)
 
 
+def practice_target(folder, targets):
+    """Starts the practice target of training.py and declares it. Campaigns of the demo are real: they are
+    played by the engine, on a target that lives in this process and holds nothing.
+    Returns what to call before each campaign: the practice tokens live five minutes."""
+    import training
+    practice, _ = training.start(["redirect", "cookies", "admin-user", "weak-secret"])
+    files = [os.path.join(folder, name) for name in ("practice-token", "practice-other-token")]
+
+    def refresh():
+        for path, token in zip(files, (practice.mint(), practice.mint("bob", audience=training.OTHER))):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(token)
+    refresh()
+    target = training.target_of(practice, *files)
+    targets.save(target["id"], {**target, "maxRate": "20"})
+    return refresh
+
+
 def load_demo():
     """demo.py, by its path: this program runs with -I, which leaves its own folder out of the imports."""
     spec = importlib.util.spec_from_file_location("lab_console_demo", os.path.join(HERE, "demo.py"))
@@ -620,6 +738,8 @@ def main():
         module.build(folder)
         Handler.index = Index(folder)
         Handler.targets = Targets(os.path.join(folder, "targets.json"))
+        Handler.results = folder
+        Handler.before_campaign = staticmethod(practice_target(folder, Handler.targets))
         Handler.launcher = Launcher([sys.executable, "-I", os.path.join(HERE, "demo.py"), "run", folder], turn_off=False)
         Handler.lab = staticmethod(lambda: module.LAB)
     else:

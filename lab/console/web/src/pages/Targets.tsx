@@ -133,7 +133,15 @@ export default function Targets() {
             <div className="space-y-3">
               <Field label={t("targets.ports")}>{text("ports", 0, "443, 8080, 1521")}</Field>
               <Field label={t("targets.adminEndpoints")}>{text("adminEndpoints", 0, "/actuator")}</Field>
+              <Field label={t("targets.decoyPaths")} hint={t("targets.decoyPaths.hint")}>{text("decoyPaths", 0, "/actuator/env")}</Field>
             </div>
+          </Section>
+
+          <Section title={t("targets.s.login")} hint={t("targets.login.hint")}>
+            <Field label={t("targets.issuer")} hint={t("targets.issuer.hint")}>{text("issuer", 0, "https://sso.test.example/realms/app")}</Field>
+            <Field label={t("targets.clientId")}>{text("clientId", 0, "my-application")}</Field>
+            <Field label={t("targets.redirectUri")} hint={t("targets.redirectUri.hint")}>{text("redirectUri", 0, "https://app.test.example/callback")}</Field>
+            <Field label={t("targets.probePath")} hint={t("targets.probePath.hint")}>{text("probePath", 0, "/api/v1/me")}</Field>
           </Section>
 
           <Panel title={t("targets.s.stack")} hint={t("targets.stack.hint")}>
@@ -211,16 +219,21 @@ export default function Targets() {
             <div className="space-y-2">
               {draft.accounts.map((account, index) => (
                 <div key={index} className="grid md:grid-cols-[1fr_1fr_1fr_1.4fr_auto] gap-2 items-center">
-                  {(["name", "role", "tenant", "secretRef"] as const).map((key) => (
-                    <input key={key} value={account[key]} onChange={(e) => setRow<Account>("accounts", index, { [key]: e.target.value })} className={INPUT}
-                           aria-label={t(`targets.account.${key === "secretRef" ? "secret" : key}` as MessageKey)}
-                           placeholder={t(`targets.account.${key === "secretRef" ? "secret" : key}` as MessageKey)} />
-                  ))}
+                  <input value={account.name} onChange={(e) => setRow<Account>("accounts", index, { name: e.target.value })} className={INPUT}
+                         aria-label={t("targets.account.name")} placeholder={t("targets.account.name")} />
+                  <select value={account.role} onChange={(e) => setRow<Account>("accounts", index, { role: e.target.value })} className={INPUT}
+                          aria-label={t("targets.account.role")}>
+                    {(stack.accountRoles ?? []).map((role) => <option key={role} value={role}>{t(`targets.account.role.${role}` as MessageKey)}</option>)}
+                  </select>
+                  <input value={account.tenant} onChange={(e) => setRow<Account>("accounts", index, { tenant: e.target.value })} className={INPUT}
+                         aria-label={t("targets.account.tenant")} placeholder={t("targets.account.tenant")} />
+                  <input value={account.secretRef} onChange={(e) => setRow<Account>("accounts", index, { secretRef: e.target.value })} className={INPUT}
+                         aria-label={t("targets.account.secret")} placeholder={t("targets.account.secret.hint")} />
                   <button type="button" onClick={() => dropRow("accounts", index)} aria-label={t("targets.remove")} title={t("targets.remove")}
                           className="p-1.5 text-lab-muted hover:text-lab-danger"><Trash2 size={15} /></button>
                 </div>
               ))}
-              <Button onClick={() => set("accounts", [...draft.accounts, { name: "", role: "", tenant: "", secretRef: "" }])}><Plus size={14} aria-hidden="true" />{t("targets.add")}</Button>
+              <Button onClick={() => set("accounts", [...draft.accounts, { name: "", role: "user", tenant: "", secretRef: "" }])}><Plus size={14} aria-hidden="true" />{t("targets.add")}</Button>
             </div>
           </Panel>
 

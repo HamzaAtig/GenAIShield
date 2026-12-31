@@ -10,6 +10,7 @@
 #   probes    run the fixed battery of checks against the target, verdicts in lab/results/
 #   run       the whole cycle in one command: new campaign from the last commit, battery, machine off
 #   console   open the web console on this Mac: start a run, read the results and their history (--demo: invented data)
+#   practice  start the practice target of the campaign engine on this Mac (--weak a,b opens weaknesses)
 #   report    write the measures in lab/results/
 #   stop      turn the machine off
 #   reset     delete the campaign: machine, key and traces. The prepared machine stays
@@ -252,5 +253,6 @@ reset() { stop; rm -f "$VM/campaign.qcow2" "$VM/closed" "$VM/vars.fd" "$VM/known
 case "${1:-}" in
   machine|isolation|prepare|start|models|key|attack|probes|report|stop|reset|run) "$1" ;;
   console) shift; console "$@" ;;
+  practice) shift; exec python3 -I "$LAB/console/training.py" "$@" ;;
   *) sed -n '3,15p' "$0" >&2; exit 2 ;;
 esac

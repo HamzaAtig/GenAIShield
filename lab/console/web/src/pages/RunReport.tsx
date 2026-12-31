@@ -8,9 +8,11 @@ import { dateTime, duration } from "../lib/format";
 import { POSTURE_TONE, postureOf, rank } from "../lib/posture";
 import type { MessageKey } from "../lib/messages";
 import type { CheckRef, RunDetail, RunPage } from "../lib/types";
+import { said, useStack } from "../lib/stack";
+import Exchanges from "../components/Exchanges";
 import {
   Button, CheckState, Failed, FamilyTable, Loading, Mark, Notice, PageHeader, Panel, SeverityBadge, StateWord,
-  TONE_TEXT, VersionText,
+  SubjectText, TONE_TEXT,
 } from "../components/ui";
 
 const ROLES: Role[] = ["decider", "architect", "team"];
@@ -84,7 +86,7 @@ function Decider({ run, guide }: { run: RunDetail; guide: Guide }) {
         </div>
         <p className="mt-1 text-lab-ink">{t(`posture.${posture}.text`)}</p>
         <p className="mt-2 text-lab-ink2">{t("decider.figures", { passed: run.passed, total: run.total, failed: run.failed, limits: open.length })}</p>
-        <p className="mt-2 text-lab-muted">{t("posture.caveat")}</p>
+        <p className="mt-2 text-lab-muted">{t(run.campaign ? "posture.caveat.campaign" : "posture.caveat")}</p>
       </Panel>
 
       <Panel title={t("decider.priorities")}>
@@ -116,6 +118,22 @@ function Decider({ run, guide }: { run: RunDetail; guide: Guide }) {
         )}
       </Panel>
 
+      {run.campaign && run.campaign.capabilities.length > 0 && (
+        <Panel title={t("decider.gains")} hint={t("decider.gains.hint")}>
+          <ul className="space-y-2">
+            {[...new Set(run.campaign.capabilities.map((c) => c.id))].map((id) => (
+              <li key={id} className="flex items-start gap-2">
+                <span className="mt-1"><Mark kind="diamond" tone="danger" /></span>
+                <span><span className="text-lab-ink">{t(`capability.${id}` as MessageKey)}</span>
+                  <span className="block text-xs text-lab-muted">
+                    {t("decider.gains.by")} : {[...new Set(run.campaign!.capabilities.filter((c) => c.id === id).map((c) => guide.group(c.by).title))].join(", ")}
+                  </span></span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <Panel title={t("decider.changes")}>
         {!changes || !run.previous ? <p className="text-lab-muted">{t("decider.changes.none")}</p>
           : changed === 0 ? <p className="text-lab-ink2">{t("decider.changes.same", { date: dateTime(run.previous.at, lang) })}</p>
@@ -134,12 +152,63 @@ function Decider({ run, guide }: { run: RunDetail; guide: Guide }) {
   );
 }
 
+/** What the campaign knew about the target, what it found, and what it played or left aside. */
+function Context({ run, guide }: { run: RunDetail; guide: Guide }) {
+  const { t, lang } = usePrefs();
+  const stack = useStack();
+  const campaign = run.campaign!;
+  const label = (id: string) => { const tech = stack.technologies.find((item) => item.id === id); return tech ? said(tech.label, lang) : id; };
+  const skipped = campaign.plan.filter((row) => row.state === "skipped");
+  const reason = (text: string) => text.startsWith("needs:")
+    ? t("campaign.plan.missing", { what: text.slice(6).split(",").map((need) => t(`need.${need}` as MessageKey)).join(", ") })
+    : t(`reason.${text}` as MessageKey);
+  return (
+    <Panel title={t("context.title")}>
+      <dl className="space-y-2">
+        <Field label={t("context.declared")}>{campaign.stack.declared.map(label).join(", ") || t("common.none")}</Field>
+        <Field label={t("context.discovered")}>
+          {campaign.stack.discovered.length === 0 ? t("context.discovered.none") : (
+            <><span className="text-lab-ink">{campaign.stack.discovered.map(label).join(", ")}</span>
+              <span className="block text-xs text-lab-muted">{t("context.discovered.hint")}</span></>
+          )}
+        </Field>
+        {campaign.facts.length > 0 && (
+          <Field label={t("context.facts")}>
+            <ul className="space-y-0.5">{campaign.facts.map((fact, index) => <li key={index}>{t(`fact.${fact.kind}` as MessageKey, { value: fact.value })}</li>)}</ul>
+          </Field>
+        )}
+        <Field label={t("context.played")}>
+          {t("context.played.text", { played: campaign.plan.length - skipped.length, skipped: skipped.length, requests: campaign.requests })}
+        </Field>
+        {skipped.length > 0 && (
+          <Field label={t("context.skipped")}>
+            <ul className="space-y-1">
+              {skipped.map((row) => (
+                <li key={row.check} className="flex items-start gap-2">
+                  <span className="mt-1"><Mark kind="dash" tone="muted" /></span>
+                  <span><span className="text-lab-ink">{guide.group(row.group).title}</span> : {reason(row.reason)}</span>
+                </li>
+              ))}
+            </ul>
+          </Field>
+        )}
+        {campaign.notes.length > 0 && (
+          <Field label={t("context.notes")}>
+            <ul className="space-y-0.5">{campaign.notes.map((note, index) => <li key={index}>{t(`note.${note.code}` as MessageKey, { about: note.about })}</li>)}</ul>
+          </Field>
+        )}
+      </dl>
+    </Panel>
+  );
+}
+
 function Architect({ run, guide }: { run: RunDetail; guide: Guide }) {
   const { t } = usePrefs();
   const [onlyOpen, setOnlyOpen] = useState(false);
   const tags = [...new Set(run.verdicts.map((v) => v.finding))];
   return (
     <div className="space-y-4">
+      {run.campaign && <Context run={run} guide={guide} />}
       <div className="flex border border-lab-border rounded overflow-hidden w-fit" role="group">
         {[false, true].map((value) => (
           <button key={String(value)} type="button" onClick={() => setOnlyOpen(value)} aria-pressed={onlyOpen === value}
@@ -218,6 +287,10 @@ function Architect({ run, guide }: { run: RunDetail; guide: Guide }) {
 function Team({ run, guide }: { run: RunDetail; guide: Guide }) {
   const { t } = usePrefs();
   const failed = bySeverity(guide, run.verdicts);
+  const techs = run.campaign ? [...run.campaign.stack.declared, ...run.campaign.stack.discovered] : [];
+  const evidence = run.campaign?.evidence ?? [];
+  // The correction in the words of the products the target is made of.
+  const forContext = (tag: string) => Object.entries(guide.group(tag).fixBy).filter(([tech]) => techs.includes(tech)).map(([, text]) => text);
   return (
     <div className="space-y-4">
       <Panel title={t("team.tofix")}>
@@ -237,6 +310,12 @@ function Team({ run, guide }: { run: RunDetail; guide: Guide }) {
                     <Field label={t("team.why")}>{group.attack}</Field>
                     <Field label={t("team.control")}>{group.control}</Field>
                     <Field label={t("team.fix")}><span className="text-lab-ink">{group.fix}</span></Field>
+                    {forContext(v.finding).length > 0 && (
+                      <Field label={t("team.fix.context")}>
+                        <ul className="space-y-1 text-lab-ink">{forContext(v.finding).map((text) => <li key={text}>{text}</li>)}</ul>
+                      </Field>
+                    )}
+                    {run.campaign && <Field label={t("team.proof")}><Exchanges ids={v.evidence} evidence={evidence} /></Field>}
                     <Field label={t("team.read")}><References guide={guide} tag={v.finding} /></Field>
                   </dl>
                 </li>
@@ -261,6 +340,7 @@ function Team({ run, guide }: { run: RunDetail; guide: Guide }) {
                     <Field label={t("architect.result")}>{t(m.held ? "team.limit.stopped" : "team.limit.open")}</Field>
                     <Field label={t("team.observed")}><code className="font-mono text-xs break-all">{m.detail}</code></Field>
                     <Field label={t("team.fix")}><span className="text-lab-ink">{group.limits ?? group.fix}</span></Field>
+                    {run.campaign && <Field label={t("team.proof")}><Exchanges ids={m.evidence} evidence={evidence} /></Field>}
                     <Field label={t("team.read")}><References guide={guide} tag={m.finding} /></Field>
                   </dl>
                 </li>
@@ -291,9 +371,16 @@ export default function RunReport() {
       </PageHeader>
 
       <dl className="mb-4 bg-lab-surface border border-lab-border rounded-md px-4 py-3 space-y-1.5">
-        <Field label={t("common.version")}><VersionText version={run.version} /></Field>
-        <Field label={t("common.detection")}>{t(run.mode === "enforce" ? "common.mode.enforce" : "common.mode.observe")}</Field>
-        <Field label={t("common.duration")}>{duration(run.duration, lang)}</Field>
+        {run.campaign ? <>
+          <Field label={t("draft.target")}><SubjectText run={run} /></Field>
+          <Field label={t("context.layers")}>{run.campaign.layers.map((layer) => guide.layer(layer)).join(", ")}</Field>
+          <Field label={t("draft.steering")}>{t(run.campaign.steering === "human" ? "steer.hitl" : "steer.auto")}</Field>
+          <Field label={t("context.duration")}>{duration(run.duration, lang)} · {t("context.requests", { n: run.campaign.requests })}</Field>
+        </> : <>
+          <Field label={t("common.version")}><SubjectText run={run} /></Field>
+          <Field label={t("common.detection")}>{t(run.mode === "enforce" ? "common.mode.enforce" : "common.mode.observe")}</Field>
+          <Field label={t("common.duration")}>{duration(run.duration, lang)}</Field>
+        </>}
       </dl>
 
       <div className="mb-4">

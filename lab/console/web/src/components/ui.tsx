@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { MessageKey } from "../lib/messages";
 import { usePrefs } from "../lib/prefs";
 import { useGuide, type FamilyRow } from "../lib/guide";
 import { dateTime } from "../lib/format";
@@ -164,6 +165,16 @@ export function VersionText({ version, stacked = false }: { version: Version; st
 }
 
 /** Held against total, as a thin bar and its figures. */
+/** What a run was played on: a version of the lab copy, or a declared target. */
+export function SubjectText({ run, stacked = false }: { run: { kind: string; version: Version; target: { name: string; environment: string } | null }; stacked?: boolean }) {
+  const { t } = usePrefs();
+  if (run.kind !== "campaign" || !run.target) return <VersionText version={run.version} stacked={stacked} />;
+  const place = `${t("subject.campaign")} · ${t(`targets.env.${run.target.environment}` as MessageKey)}`;
+  return stacked
+    ? <span className="block min-w-0"><span className="block truncate text-lab-ink">{run.target.name}</span><span className="block truncate text-xs text-lab-muted">{place}</span></span>
+    : <span className="min-w-0"><span className="text-lab-ink">{run.target.name}</span><span className="text-lab-muted"> · {place}</span></span>;
+}
+
 export function Meter({ held, total, tone }: { held: number; total: number; tone: Tone }) {
   const share = total ? Math.round((held / total) * 100) : 0;
   return (

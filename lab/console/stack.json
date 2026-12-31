@@ -1,5 +1,5 @@
 {
- "about": "The closed lists that describe a test target: what it is made of, layer by layer. One source for the server, which refuses any other value, and for the pages. 'adds' says which checks a technology would add to a test, 'combos' which chains two technologies make possible. None of these checks is written yet: they name families of checks, to be discussed.",
+ "about": "The closed lists that describe a test target: what it is made of, layer by layer. One source for the server, which refuses any other value, and for the pages. 'adds' says which checks a technology would add to a test, 'combos' which chains two technologies make possible. None of these checks is written yet: they name families of checks, to be discussed. accountRoles: what a test account is used for.",
  "enums": {
   "environment": [
    "test",
@@ -783,5 +783,10 @@
     "fr": "Une application qui va chercher une adresse donnée par l'appelant ne doit pas atteindre le service de métadonnées."
    }
   }
+ ],
+ "accountRoles": [
+  "user",
+  "admin",
+  "other-app"
  ]
 }

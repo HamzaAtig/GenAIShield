@@ -122,20 +122,60 @@ is needed after that.
 
 What is real and what is a mock-up:
 
-- Real: the regression battery, its results, the catalogue. The battery has one fixed target, the lab copy.
-- Mock-up: the four other modes (configuration audit, targeted campaign, combined scenarios, adaptive
-  exploration), the stop with a human in the loop, and the use of a target. The pages say so.
-- A target is kept in `lab/results/targets.json`. Its technical context is made of the closed lists of
-  `console/stack.json` (hosting, servers, front, identity, application code, databases, AI, model). The
-  server refuses any value outside these lists, so the pages and a future test read the same words. A
-  layer left empty is "to discover". No password is kept: an account names where its secret is.
-- `stack.json` also says which checks a technology would add and which chains two technologies make
-  possible. None of these checks is written yet.
+- Real: the regression battery on the lab copy, and the targeted campaign on a declared target.
+- Mock-up: the three other modes (configuration audit, combined scenarios, adaptive exploration) and
+  the stop with a human in the loop. The pages say so.
 
-`lab.sh console --demo` shows invented runs and touches neither the lab nor its results: a way to look
-at the pages on a Mac without the lab machine. Every page then says that the data is invented.
+`lab.sh console --demo` shows invented runs of the battery and touches neither the lab nor its results.
+Its campaigns are real: the engine plays them on a practice target that lives in the console process.
 
-Tests: `python3 lab/console/test_server.py`, and `npm test` in `lab/console/web`.
+### Campaign on a declared target
+
+A target is what a person declares on the Targets page: addresses, accounts, rules, and a technical
+context made of the closed lists of `console/stack.json`. It is kept in `lab/results/targets.json`.
+The server refuses any value outside the lists, so the pages and the engine read the same words.
+
+`console/campaign.py` plays the checks of `console/engine/` on one target. Three rules hold for every
+request, whatever the check (`engine/core.py`):
+
+- It goes only to an address the target declares, never further by a redirect.
+- It waits its turn: the rate declared on the target, 5 requests a second by default.
+- It is recorded with its answer. A secret is written as a name, a value that looks like a secret is masked.
+
+A campaign does not start unless the target carries the confirmation of the right to test it, names an
+address, and is a test or pre-production environment. Production is not in the list.
+
+How the context tunes the campaign:
+
+- The first requests learn what the target is (a signed token, an issuer, a Keycloak realm). What they
+  find joins what was declared. A layer left empty is filled this way, and the report says what was found.
+- A check is played when a technology of the target calls for it. One that lacks something (a token, a
+  client identifier) is left aside, and the report says why.
+- Values follow the context. The default secret of a Java keystore is tried on a target that declares Java.
+- The correction is given in the words of the declared products (Spring, Keycloak, Apigee, Tomcat).
+- A route declared as a decoy is neither opened nor judged.
+
+Written today: the identity layer (`engine/identity.py`), 13 groups of checks. Tokens: no signature,
+rewritten claims, public key used as a secret, guessable secret, key chosen by the token, lifetime and
+audience. OpenID Connect: what the issuer publishes, the flows it offers. Single sign-on: return
+address, cookies and framing of the login page, token of another application. Administration routes.
+Every request is a read. The other layers are not written yet.
+
+A test account never holds its token. It names where the token is kept: `env:NAME` (a variable of the
+shell that started the console) or `file:/path`. The server refuses anything else in that field.
+A server with a certificate of an in-house authority needs `SSL_CERT_FILE` set to that authority.
+
+`lab.sh practice [--weak a,b]` starts the practice target alone (`console/training.py`): an application
+and its issuer on 127.0.0.1, with weaknesses that open one by one. With no weakness every check holds.
+
+Proved on 2026-12-31: on the practice target, each of its 18 weaknesses fails its own checks and nothing
+else (`test_engine.py`). On the lab target (Keycloak and Spring, commit f0333e3): 19 of 20 held, 97
+requests, 10 seconds. The one failure is true in the lab: its issuer is served over plain HTTP.
+Not proved: any other product. The checks were never played on WebSphere, Apigee or an in-house
+single sign-on.
+
+Tests: `python3 lab/console/test_server.py`, `python3 lab/console/test_engine.py`, and `npm test` in
+`lab/console/web`.
 
 ## Limits
 

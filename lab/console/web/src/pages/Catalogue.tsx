@@ -11,8 +11,13 @@ const FIELD = "bg-lab-surface border border-lab-border rounded px-2 py-1.5 text-
 export default function Catalogue() {
   const { t } = usePrefs();
   const guide = useGuide();
-  // The checks of a control are the ones the latest test played: the battery is their only list.
-  const { data } = useData<Overview>("/api/overview");
+  // Two lists: the battery of the lab machine, and the checks played on a declared target.
+  // The checks of a control are the ones the latest test of that list played.
+  const [suite, setSuite] = useState<"battery" | "campaign">("battery");
+  const { data: lab } = useData<Overview>("/api/overview?subject=lab");
+  const played = lab?.subjects.find((s) => s.kind === "campaign");
+  const { data: onTarget } = useData<Overview>(played ? `/api/overview?subject=${played.id}` : null);
+  const data = suite === "battery" ? lab : onTarget;
   const [family, setFamily] = useState("");
   const [severity, setSeverity] = useState("");
   const [search, setSearch] = useState("");
@@ -20,7 +25,7 @@ export default function Catalogue() {
 
   const verdicts = data?.latest?.verdicts ?? [];
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const cards = guide.tags.map((tag) => ({ tag, group: guide.group(tag), checks: verdicts.filter((v) => v.finding === tag) }))
+  const cards = guide.tags.filter((tag) => Boolean(guide.group(tag).layer) === (suite === "campaign")).map((tag) => ({ tag, group: guide.group(tag), checks: verdicts.filter((v) => v.finding === tag) }))
     .filter(({ group }) => !family || group.family === family)
     .filter(({ group }) => !severity || group.severity === severity)
     .filter(({ group, checks }) => {
@@ -33,6 +38,15 @@ export default function Catalogue() {
       <PageHeader title={t("catalogue.title")} subtitle={t("catalogue.subtitle")} />
 
       <Panel className="mb-4">
+        <div className="mb-3 flex border border-lab-border rounded overflow-hidden w-fit" role="group" aria-label={t("catalogue.suite")}>
+          {(["battery", "campaign"] as const).map((value) => (
+            <button key={value} type="button" onClick={() => setSuite(value)} aria-pressed={suite === value}
+                    className={`px-3 py-1.5 text-sm ${suite === value ? "bg-lab-ink text-lab-surface" : "text-lab-ink2 hover:bg-lab-bg"}`}>
+              {t(`catalogue.suite.${value}`)}
+            </button>
+          ))}
+        </div>
+        <p className="mb-3 text-lab-ink2">{t(`catalogue.suite.${suite}.text`)}</p>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex-1 min-w-[14rem]">
             <span className="block mb-1 text-xs text-lab-muted">{t("catalogue.search")}</span>

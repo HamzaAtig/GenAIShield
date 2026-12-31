@@ -10,6 +10,7 @@ export interface Tech { id: string; label: string | Text; layer: string; adds: T
 export interface Combo { id: string; needs: string[][]; title: Text; why: Text }
 export interface Stack {
   enums: Record<string, string[]>;
+  accountRoles?: string[];
   layers: { id: string; title: Text }[];
   technologies: Tech[];
   combos: Combo[];

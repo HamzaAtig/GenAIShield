@@ -125,7 +125,9 @@ class LauncherTest(unittest.TestCase):
         launcher.process.wait()
 
 
-class HttpTest(unittest.TestCase):
+class Served(unittest.TestCase):
+    """A console server on a folder of its own, and a way to call it."""
+
     @classmethod
     def setUpClass(cls):
         folder = tempfile.mkdtemp()
@@ -134,6 +136,8 @@ class HttpTest(unittest.TestCase):
         server.Handler.index = server.Index(folder)
         server.Handler.launcher = server.Launcher(["/bin/sh", "-c", "true"])
         server.Handler.targets = server.Targets(os.path.join(folder, "targets.json"))
+        server.Handler.results = folder
+        cls.folder = folder
         cls.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         server.Handler.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -154,6 +158,7 @@ class HttpTest(unittest.TestCase):
         connection.close()
         return answer
 
+class HttpTest(Served):
     def test_the_api_needs_the_token(self):
         self.assertEqual(401, self.call("GET", "/api/runs", token=None)[0])
         self.assertEqual(401, self.call("GET", "/api/runs", token="wrong")[0])
@@ -191,7 +196,7 @@ class HttpTest(unittest.TestCase):
     def test_a_target_is_kept_with_the_chains_its_technologies_allow(self):
         target = {"name": " Test app ", "apiBase": "https://api.test.example", "stack": ["jwt", "apigee", "oracle", "jwt"],
                   "partners": [{"name": "IdP", "url": "https://idp.test.example", "allowed": "yes"}],
-                  "accounts": [{"name": "alice", "role": "USER", "tenant": "a", "secretRef": "vault:alice", "password": "x"}],
+                  "accounts": [{"name": "alice", "role": "user", "tenant": "a", "secretRef": "env:ALICE_TOKEN", "password": "x"}],
                   "authorized": True, "unknown": "dropped"}
         status, body, _ = self.call("PUT", "/api/targets/t1abc", body=json.dumps(target))
         self.assertEqual(status, 200)
@@ -207,7 +212,10 @@ class HttpTest(unittest.TestCase):
 
     def test_a_value_outside_the_lists_is_refused(self):
         for wrong, field in (({"stack": ["websphere", "cobol"]}, "stack"), ({"environment": "production"}, "environment"),
-                             ({"origin": "moon"}, "origin"), ({"name": "x" * 121}, "name"), ({"accounts": "alice"}, "accounts")):
+                             ({"origin": "moon"}, "origin"), ({"name": "x" * 121}, "name"), ({"accounts": "alice"}, "accounts"),
+                             ({"accounts": [{"name": "a", "role": "boss"}]}, "accounts"),
+                             # A token typed where its place is expected would be written to a file: refused.
+                             ({"accounts": [{"name": "a", "role": "user", "secretRef": "eyJhbGciOi.eyJzdWIi.c2ln"}]}, "accounts")):
             status, body, _ = self.call("PUT", "/api/targets/t2", body=json.dumps(wrong))
             self.assertEqual((status, json.loads(body)), (400, {"error": "invalid_target", "field": field}))
         self.assertEqual(400, self.call("PUT", "/api/targets/..%2Fx", body="{}")[0])
@@ -236,6 +244,73 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(server.combos_of(["apache", "tomcat", "struts"], stack),
                          ["path-mismatch", "upload-then-run", "admin-around-front"])
 
+
+
+class CampaignHttpTest(Served):
+    """A campaign on a declared target, from the plan to the report, through the API."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.refresh = staticmethod(server.practice_target(cls.folder, server.Handler.targets))
+
+    def wait(self):
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            run = json.loads(self.call("GET", "/api/launch")[1])["run"]
+            if run["state"] != "running":
+                return run
+            time.sleep(0.3)
+        self.fail("the campaign did not end")
+
+    def test_the_plan_of_a_target_is_given_before_any_request(self):
+        plan = json.loads(self.call("GET", "/api/targets/tpractice/plan")[1])
+        self.assertIsNone(plan["blocked"])
+        self.assertEqual({"ready"}, {row["state"] for row in plan["checks"]})
+        self.assertEqual(404, self.call("GET", "/api/targets/tnone/plan")[0])
+        self.assertEqual(401, self.call("GET", "/api/targets/tpractice/plan", token=None)[0])
+
+    def test_a_campaign_runs_and_its_report_holds_the_proof(self):
+        self.refresh()
+        status, body, _ = self.call("POST", "/api/launch", body=json.dumps({"mode": "campaign", "target": "tpractice"}))
+        self.assertEqual(202, status, body)
+        started = json.loads(body)["run"]
+        self.assertEqual(("campaign", "Practice target"), (started["kind"], started["target"]["name"]))
+        self.assertEqual(409, self.call("POST", "/api/launch", body=json.dumps({"mode": "campaign", "target": "tpractice"}))[0])
+        run = self.wait()
+        self.assertEqual("done", run["state"], run["log"])
+        self.assertEqual(["scope", "discover", "checks", "report"], [step["name"] for step in run["steps"]])
+        report = json.loads(self.call("GET", "/api/runs/" + run["resultId"])[1])
+        self.assertEqual(("campaign", "tpractice"), (report["kind"], report["target"]["id"]))
+        guide = json.loads(self.call("GET", "/api/guide")[1])
+        failed = {v["finding"] for v in report["verdicts"] if not v["ok"]}
+        self.assertEqual({"id.sso.redirect", "id.sso.session", "id.authz.admin", "id.jwt.weak"}, failed)
+        self.assertEqual("critical", report["worst"])
+        for tag in failed:
+            # What failed has its correction in both languages, and its exchange with the target.
+            self.assertTrue(guide["en"]["groups"][tag]["fix"] and guide["fr"]["groups"][tag]["fix"])
+        proof = {e["id"] for e in report["campaign"]["evidence"]}
+        for v in report["verdicts"]:
+            if not v["ok"]:
+                self.assertTrue(v["evidence"] and set(v["evidence"]) <= proof)
+            self.assertIn(v["name"], guide["fr"]["checks"])
+        # The battery and the campaign do not mix: each subject has its own history and its own comparison.
+        subjects = {s["id"]: s for s in json.loads(self.call("GET", "/api/subjects")[1])["items"]}
+        self.assertEqual({"lab", "tpractice"}, set(subjects))
+        self.assertIsNone(report["previous"])
+        self.assertEqual(1, json.loads(self.call("GET", "/api/runs?subject=lab")[1])["total"])
+        self.assertEqual("tpractice", json.loads(self.call("GET", "/api/overview")[1])["subject"])
+        self.assertEqual("lab", json.loads(self.call("GET", "/api/overview?subject=lab")[1])["subject"])
+        self.assertEqual(1, json.loads(self.call("GET", "/api/runs?q=practice")[1])["total"])
+
+    def test_a_campaign_is_refused_on_a_target_that_may_not_be_tested(self):
+        target = {"name": "Not confirmed", "apiBase": "https://api.test.example", "authorized": False}
+        self.assertEqual(200, self.call("PUT", "/api/targets/tnoright", body=json.dumps(target))[0])
+        status, body, _ = self.call("POST", "/api/launch", body=json.dumps({"mode": "campaign", "target": "tnoright"}))
+        self.assertEqual((409, {"error": "not_authorized"}), (status, json.loads(body)))
+        self.assertEqual(404, self.call("POST", "/api/launch", body=json.dumps({"mode": "campaign", "target": "tnone"}))[0])
+        self.assertEqual(401, self.call("POST", "/api/launch", token=None, body=json.dumps({"mode": "campaign", "target": "tpractice"}))[0])
+        self.call("DELETE", "/api/targets/tnoright")
 
 
 class DemoTest(unittest.TestCase):

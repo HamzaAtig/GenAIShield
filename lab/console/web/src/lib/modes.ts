@@ -1,4 +1,5 @@
-/** The ways to test. Only the battery runs today: the others are drawn to be discussed. */
+/** The ways to test. The battery runs in the lab machine, the targeted campaign on a declared target.
+ *  The others are drawn to be discussed. */
 export type ModeId = "battery" | "config" | "targeted" | "combined" | "adaptive";
 export type Steering = "none" | "both";
 
@@ -14,7 +15,7 @@ export interface Mode {
 export const MODES: Mode[] = [
   { id: "battery", available: true, steering: "none", scope: false, depth: false },
   { id: "config", available: false, steering: "none", scope: false, depth: false },
-  { id: "targeted", available: false, steering: "both", scope: true, depth: true },
+  { id: "targeted", available: true, steering: "both", scope: true, depth: true },
   { id: "combined", available: false, steering: "both", scope: true, depth: false },
   { id: "adaptive", available: false, steering: "both", scope: true, depth: false },
 ];
