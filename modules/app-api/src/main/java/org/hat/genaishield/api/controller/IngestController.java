@@ -14,7 +14,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 @RestController
@@ -50,7 +49,7 @@ public class IngestController {
                 file.getContentType() == null ? "text/plain" : file.getContentType(),
                 file.getSize(),
                 AiProviderId.from(provider == null ? "MISTRAL" : provider),
-                classification == null ? Classification.INTERNAL : Classification.valueOf(classification.toUpperCase(Locale.ROOT)),
+                classification == null ? Classification.INTERNAL : Classification.from(classification),
                 allowedRoles,
                 attrs,
                 file.getInputStream()

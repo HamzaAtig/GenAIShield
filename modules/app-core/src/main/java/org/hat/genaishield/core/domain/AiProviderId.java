@@ -8,6 +8,11 @@ public enum AiProviderId {
 
     public static AiProviderId from(String raw) {
         if (raw == null || raw.isBlank()) throw new IllegalArgumentException("provider id is required");
-        return AiProviderId.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        try {
+            return AiProviderId.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            // The message of valueOf names this class in full: it would end up in the answer.
+            throw new IllegalArgumentException("Unknown provider. Use MISTRAL or OLLAMA.");
+        }
     }
 }
