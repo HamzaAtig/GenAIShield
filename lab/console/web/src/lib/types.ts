@@ -35,6 +35,8 @@ export interface Overview { latest: RunDetail | null; trend: RunSummary[] }
 
 export interface GuideGroup {
   title: string;
+  goal?: string;
+  how?: string;
   attack: string;
   control: string;
   fix: string;
@@ -70,5 +72,6 @@ export interface LaunchState {
     machineReady: boolean;
     machineRunning: boolean;
     campaignExists: boolean;
+    demo?: boolean;
   };
 }

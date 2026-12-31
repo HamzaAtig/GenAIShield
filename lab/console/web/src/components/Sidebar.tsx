@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { BookOpen, FileText, History, LayoutDashboard, Play, type LucideIcon } from "lucide-react";
+import { BookOpen, Crosshair, FileText, History, LayoutDashboard, ListChecks, Play, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { usePrefs } from "../lib/prefs";
 import type { MessageKey } from "../lib/messages";
 import type { ThemeChoice } from "../lib/theme";
@@ -8,15 +8,18 @@ import { Mark } from "./ui";
 
 interface Item { path: string; label: MessageKey; Icon: LucideIcon; end?: boolean }
 
-// Grouped by what the person is doing: testing, reading results, understanding.
+// Grouped by what the person is doing: reading results, preparing a test, understanding.
 const groups: { title: MessageKey; items: Item[] }[] = [
-  { title: "nav.test", items: [
-    { path: "/", label: "nav.overview", Icon: LayoutDashboard, end: true },
-    { path: "/launch", label: "nav.launch", Icon: Play },
-  ] },
   { title: "nav.results", items: [
+    { path: "/", label: "nav.overview", Icon: LayoutDashboard, end: true },
     { path: "/runs/latest", label: "nav.latest", Icon: FileText },
     { path: "/history", label: "nav.history", Icon: History },
+  ] },
+  { title: "nav.prepare", items: [
+    { path: "/targets", label: "nav.targets", Icon: Crosshair },
+    { path: "/catalogue", label: "nav.catalogue", Icon: ListChecks },
+    { path: "/modes", label: "nav.modes", Icon: SlidersHorizontal },
+    { path: "/launch", label: "nav.launch", Icon: Play },
   ] },
   { title: "nav.understand", items: [
     { path: "/references", label: "nav.references", Icon: BookOpen },

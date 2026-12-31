@@ -1,11 +1,12 @@
 """Web console of the lab. Runs on this Mac, never in the lab machine.
 
-    lab/lab.sh console [--port 8790] [--no-open]
+    lab/lab.sh console [--port 8790] [--no-open] [--demo]
 
 It serves the pages built in lab/console/web/dist and a small API:
   the results of lab/results, with search, dates and pages
   one run compared with the one before
   the start and the stop of a run (lab.sh run), with its progress
+  the test targets a person describes, made of the closed lists of stack.json
 
 Only the standard library. It listens on 127.0.0.1 only. Every API call needs the token printed
 at start: another program of this Mac, or a page of another site, cannot start a run. The token is
@@ -13,11 +14,15 @@ given to the page after a '#', which a browser never sends to a server and never
 
 The result files stay the source of truth. The index (lab/results/console.db) is rebuilt from
 them and can be deleted at any time.
+
+With --demo it shows invented runs (demo.py) and never touches the lab: a way to look at the pages
+on a Mac that has no lab machine.
 """
 import collections
 import contextlib
 import hmac
 import http.server
+import importlib.util
 import json
 import mimetypes
 import os
@@ -27,6 +32,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -38,6 +44,7 @@ RESULTS = os.path.join(LAB, "results")
 DIST = os.path.join(HERE, "web", "dist")
 GUIDE = os.path.join(LAB, "guest", "guide.json")
 GUIDE_FR = os.path.join(LAB, "guest", "guide.fr.json")
+STACK = os.path.join(HERE, "stack.json")
 
 RESULT_FILE = re.compile(r"^(\d{8})-(\d{6})-([a-z]+)-probes\.json$")
 STEPS = ("reset", "prepare", "start", "probes", "stop")
@@ -122,7 +129,9 @@ class Index:
                 day, clock, mode = match.groups()
                 failed = [v for v in verdicts if not v.get("ok")]
                 limits = [m for m in run.get("limits", []) if not m.get("held")]
-                subject, commit_date = commit_facts(run.get("commit"))
+                # A demo run names its version itself: its commit does not exist.
+                subject, commit_date = ((run["commitSubject"], run.get("commitDate", "")) if run.get("commitSubject")
+                                        else commit_facts(run.get("commit")))
                 words = [subject, run.get("commit", "")]
                 for v in failed:
                     words += [v["name"], fr["checks"].get(v["name"], ""),
@@ -214,11 +223,108 @@ def compare(old, new):
             "removed": shown(k for k in a if k not in b)}
 
 
+def combos_of(stack, catalogue):
+    """The chains a set of technologies makes possible: one technology of each group must be there."""
+    return [combo["id"] for combo in catalogue["combos"]
+            if all(any(tech in stack for tech in group) for group in combo["needs"])]
+
+
+class Targets:
+    """What a test may run against, as the person described it. One JSON file, rewritten whole.
+
+    A target is made of closed lists (stack.json) and of a few texts. Any other value is refused:
+    what the pages show and what a test would read are then the same words.
+    """
+    TEXTS = {"name": 120, "description": 300, "appUrls": 2000, "apiBase": 300, "openapi": 300, "apiInclude": 2000,
+             "apiExclude": 2000, "hosts": 2000, "ports": 200, "adminEndpoints": 300, "ranges": 2000, "window": 200,
+             "maxRate": 6, "contact": 200, "authorizationRef": 200}
+    ROWS = {"partners": ("name", "url"), "accounts": ("name", "role", "tenant", "secretRef")}
+    ID = re.compile(r"^t[a-z0-9]{1,20}$")
+
+    def __init__(self, path, catalogue=None):
+        self.path = path
+        self.catalogue = catalogue or read_json(STACK)
+        self.known = {tech["id"] for tech in self.catalogue["technologies"]}
+        self.lock = threading.Lock()
+
+    def read(self):
+        try:
+            found = read_json(self.path)
+        except (OSError, ValueError):
+            return []
+        return found if isinstance(found, list) else []
+
+    def all(self):
+        """The targets, each with what its technologies would add to a test."""
+        with self.lock:
+            return [dict(target, proposed={"combos": combos_of(target["stack"], self.catalogue)}) for target in self.read()]
+
+    def clean(self, target_id, raw):
+        """The target as it is kept, or ValueError with the name of the field that is wrong."""
+        if not self.ID.match(target_id) or not isinstance(raw, dict):
+            raise ValueError("id")
+        out = {"id": target_id}
+        for field, most in self.TEXTS.items():
+            value = raw.get(field, "")
+            if not isinstance(value, str) or len(value) > most:
+                raise ValueError(field)
+            out[field] = value.strip()
+        for field, allowed in self.catalogue["enums"].items():
+            if raw.get(field, allowed[0]) not in allowed:
+                raise ValueError(field)
+            out[field] = raw.get(field, allowed[0])
+        stack = raw.get("stack", [])
+        if not isinstance(stack, list) or any(tech not in self.known for tech in stack):
+            raise ValueError("stack")
+        out["stack"] = sorted(set(stack))
+        for field, columns in self.ROWS.items():
+            rows = raw.get(field, [])
+            if not isinstance(rows, list) or len(rows) > 30:
+                raise ValueError(field)
+            out[field] = []
+            for row in rows:
+                if not isinstance(row, dict) or any(not isinstance(row.get(c, ""), str) or len(row.get(c, "")) > 200
+                                                    for c in columns):
+                    raise ValueError(field)
+                kept = {c: row.get(c, "").strip() for c in columns}
+                if field == "partners":
+                    # A partner is out of scope unless the person says it agreed.
+                    kept["allowed"] = row.get("allowed") is True
+                out[field].append(kept)
+        for field in ("destructive", "authorized"):
+            out[field] = raw.get(field) is True
+        return out
+
+    def write(self, targets):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        with open(self.path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(targets, f, indent=1, ensure_ascii=False)
+        os.replace(self.path + ".tmp", self.path)
+
+    def save(self, target_id, raw):
+        target = self.clean(target_id, raw)
+        with self.lock:
+            targets = self.read()
+            if not any(t["id"] == target_id for t in targets) and len(targets) >= 50:
+                raise ValueError("too_many")
+            self.write([t for t in targets if t["id"] != target_id] + [target])
+        return target
+
+    def delete(self, target_id):
+        with self.lock:
+            targets = self.read()
+            left = [t for t in targets if t["id"] != target_id]
+            if len(left) != len(targets):
+                self.write(left)
+            return len(left) != len(targets)
+
+
 class Launcher:
     """Starts lab.sh run, follows its steps, stops it. One run at a time."""
 
-    def __init__(self, command=None):
+    def __init__(self, command=None, turn_off=True):
         self.command = command or [os.path.join(LAB, "lab.sh"), "run"]
+        self.turn_off = turn_off
         self.lock = threading.Lock()
         self.process = None
         self.state = self.fresh("idle")
@@ -298,7 +404,8 @@ class Launcher:
         except ProcessLookupError:
             pass
         # The machine is turned off whatever lab.sh was doing when it was stopped.
-        subprocess.run([os.path.join(LAB, "lab.sh"), "stop"], cwd=LAB, capture_output=True, timeout=120)
+        if self.turn_off:
+            subprocess.run([os.path.join(LAB, "lab.sh"), "stop"], cwd=LAB, capture_output=True, timeout=120)
         return True
 
 
@@ -329,7 +436,7 @@ def lab_state():
             "imagesBuilt": bool(prepared) and prepared == head,
             "machineReady": os.path.exists(os.path.join(vm, "isolated")),
             "machineRunning": running,
-            "campaignExists": os.path.exists(os.path.join(vm, "campaign.qcow2"))}
+            "campaignExists": os.path.exists(os.path.join(vm, "campaign.qcow2")), "demo": False}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -339,6 +446,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     port = 0
     index = None
     launcher = None
+    targets = None
+    lab = staticmethod(lab_state)
 
     def log_message(self, *args):
         pass
@@ -399,7 +508,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 found = self.index.run(run_id) if re.fullmatch(r"\d{8}-\d{6}", run_id) else None
                 return self.send(200, found) if found else self.send(404, {"error": "not_found"})
             if url.path == "/api/launch":
-                return self.send(200, {"run": self.launcher.snapshot(), "lab": lab_state()})
+                return self.send(200, {"run": self.launcher.snapshot(), "lab": self.lab()})
+            if url.path == "/api/stack":
+                return self.send(200, self.targets.catalogue)
+            if url.path == "/api/targets":
+                return self.send(200, {"items": self.targets.all()})
         except (OSError, ValueError, KeyError, sqlite3.Error) as e:
             print(f"console: {url.path}: {type(e).__name__}: {e}", file=sys.stderr)
             return self.send(500, {"error": "internal_error"})
@@ -415,7 +528,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "bad_request"})
         if self.path == "/api/launch":
-            lab = lab_state()
+            lab = self.lab()
             if not lab["machineReady"]:
                 return self.send(409, {"error": "machine_missing"})
             if lab["machineRunning"]:
@@ -429,6 +542,39 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/launch/stop":
             return self.send(200, {"stopped": self.launcher.stop(), "run": self.launcher.snapshot()})
         self.send(404, {"error": "not_found"})
+
+    def target_id(self):
+        """The id in /api/targets/<id>, after the checks every call that changes something goes through."""
+        if not self.allowed_host():
+            self.send(403, {"error": "forbidden"})
+        elif not self.authorized():
+            self.send(401, {"error": "unauthorized"})
+        elif not self.path.startswith("/api/targets/"):
+            self.send(404, {"error": "not_found"})
+        else:
+            return self.path[len("/api/targets/"):]
+        return None
+
+    def do_PUT(self):
+        target_id = self.target_id()
+        if target_id is None:
+            return
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if size > 65536:
+                return self.send(413, {"error": "too_large"})
+            saved = self.targets.save(target_id, json.loads(self.rfile.read(size) or b"{}"))
+        except ValueError as e:
+            # json.loads says where the text broke: only a field name of ours is given back.
+            field = str(e) if str(e) in (*Targets.TEXTS, *Targets.ROWS, "id", "stack", "too_many",
+                                         *self.targets.catalogue["enums"]) else "body"
+            return self.send(400, {"error": "invalid_target", "field": field})
+        self.send(200, saved)
+
+    def do_DELETE(self):
+        target_id = self.target_id()
+        if target_id is not None:
+            self.send(200, {"deleted": self.targets.delete(target_id)})
 
     def static(self, path):
         if not os.path.isdir(DIST):
@@ -445,8 +591,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200, f.read(), kind)
 
 
+def load_demo():
+    """demo.py, by its path: this program runs with -I, which leaves its own folder out of the imports."""
+    spec = importlib.util.spec_from_file_location("lab_console_demo", os.path.join(HERE, "demo.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def main():
-    port, show = 8790, True
+    port, show, demo = 8790, True, False
     args = sys.argv[1:]
     while args:
         arg = args.pop(0)
@@ -454,21 +608,35 @@ def main():
             port = int(args.pop(0))
         elif arg == "--no-open":
             show = False
+        elif arg == "--demo":
+            demo = True
         else:
-            raise SystemExit("Use: lab.sh console [--port 8790] [--no-open]")
+            raise SystemExit("Use: lab.sh console [--port 8790] [--no-open] [--demo]")
     Handler.token = secrets.token_urlsafe(24)
     Handler.port = port
-    Handler.index = Index()
-    Handler.launcher = Launcher()
+    if demo:
+        # Invented runs in a folder of their own: the results of the lab are neither read nor changed.
+        module, folder = load_demo(), tempfile.mkdtemp(prefix="lab-console-demo-")
+        module.build(folder)
+        Handler.index = Index(folder)
+        Handler.targets = Targets(os.path.join(folder, "targets.json"))
+        Handler.launcher = Launcher([sys.executable, "-I", os.path.join(HERE, "demo.py"), "run", folder], turn_off=False)
+        Handler.lab = staticmethod(lambda: module.LAB)
+    else:
+        Handler.index = Index()
+        Handler.launcher = Launcher()
+        Handler.targets = Targets(os.path.join(RESULTS, "targets.json"))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/#token={Handler.token}"
-    print(f"Lab console: {url}\nIt listens on this Mac only. Ctrl-C to stop it.", flush=True)
+    print(f"Lab console{' (demo, invented data)' if demo else ''}: {url}\n"
+          "It listens on this Mac only. Ctrl-C to stop it.", flush=True)
     if show and sys.platform == "darwin":
         subprocess.run(["open", url], check=False)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nConsole stopped. A run that was started goes on: use lab.sh stop to turn the machine off.")
+        print("\nConsole stopped." if demo else
+              "\nConsole stopped. A run that was started goes on: use lab.sh stop to turn the machine off.")
 
 
 if __name__ == "__main__":

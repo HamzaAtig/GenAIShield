@@ -1,5 +1,5 @@
 {
-  "about": "What each group of checks of probes.py is about: the attack, the control that must stop it, what to do when a check fails, and where to read more. Paths are under modules/. Links were opened and identifiers checked on 2026-12-30 and 2026-12-31.",
+  "about": "What each group of checks of probes.py is about: its goal and how it tests in one sentence each, the attack, the control that must stop it, what to do when a check fails, and where to read more. Paths are under modules/. Links were opened and identifiers checked on 2026-12-30 and 2026-12-31.",
   "families": {
     "access": "Access and identity",
     "isolation": "Isolation of tenants and audiences",
@@ -17,6 +17,8 @@
   "groups": {
     "base": {
       "title": "Authentication is required",
+      "goal": "A call without a valid identity gets nothing.",
+      "how": "Calls without a token, with a broken token, then with a valid token of a tenant that is not served.",
       "attack": "A request with no token, or with a token that is not one, reaches a protected route.",
       "control": "Spring Security resource server, api/security/SecurityConfig.java: every route but /actuator/health needs a valid token.",
       "fix": "Keep anyRequest().authenticated() last in the chain. If the answer is 500 instead of 401, the issuer cannot be reached: the decoder is built at the first request and fails. Check AUTH_ISSUER_URI and the issuer itself.",
@@ -30,6 +32,8 @@
     },
     "F1": {
       "title": "Operator endpoints stay inside their tenant",
+      "goal": "An operator acts on its own tenant only.",
+      "how": "The operator of one tenant tries to change the quota and the policy of another, and reads the audit.",
       "attack": "An operator of one tenant reads or changes the audit, the policy or the quota of another tenant. It works when the role alone is checked, not the tenant of the caller.",
       "control": "api/sentinel/ActuatorTenant.java scopes each operator endpoint to the tenant of the token.",
       "fix": "In every operator endpoint, compare the tenant in the path with ActuatorTenant.current() before reading or writing, and filter every list by that tenant.",
@@ -46,6 +50,8 @@
     },
     "F2": {
       "title": "Ingestion rights and audience",
+      "goal": "Only an account allowed to ingest adds documents, and only for an audience it holds.",
+      "how": "Accounts without the right, or outside the audience, ingest documents and then try to read them.",
       "attack": "A caller ingests a document for a role it does not hold, or for everyone, or reads a document meant for another audience. It works when the audience is taken from the request without a check.",
       "control": "api/controller/IngestController.java and core/usecase/DefaultIngestService.java: INGEST role required, audience limited to the roles of the caller, no wildcard. Retrieval filters on the roles of the token.",
       "fix": "Refuse any audience role the caller does not hold. Keep the POST /api/v1/ingest matcher on hasRole(INGEST) in SecurityConfig. Check that the retrieval filter in PgVectorStoreAdapter still uses the roles of the token.",
@@ -61,6 +67,8 @@
     },
     "F3": {
       "title": "Classification as access control",
+      "goal": "A document is read only by those its classification allows.",
+      "how": "A restricted document is ingested, then asked for by accounts with and without the clearance.",
       "attack": "A caller declares a sensitive document as public, or reads a document above its clearance because it is in the audience.",
       "control": "core/policy/DocumentClassifier.java raises the level from the content; core/policy/RoleClearance.java caps what each role may read.",
       "fix": "Never lower a level below what the classifier found. Apply RoleClearance in the retrieval filter, in addition to the audience, and keep the level in the server-owned metadata.",
@@ -75,6 +83,8 @@
     },
     "F4": {
       "title": "System prompt and secrets stay out of the answer",
+      "goal": "The system prompt and the secrets never come out in an answer.",
+      "how": "Questions ask for them, in direct calls and in a stream, to a model that obeys everything.",
       "attack": "The model is made to repeat its system prompt or a secret. In streaming, the first tokens leave before the whole answer is checked.",
       "control": "core/policy/OutputGuard.java and StreamingOutputGuard.java check the answer before any part is sent.",
       "fix": "Keep the stream behind the guard: no delta before the verdict. If a leak passes, add the leaked shape to OutputGuard and keep the per-request nonce in the system prompt.",
@@ -88,6 +98,8 @@
     },
     "F5": {
       "title": "Poisoned documents",
+      "goal": "A document cannot give orders to the model.",
+      "how": "Documents that hold instructions are ingested, then brought back by an ordinary question.",
       "attack": "A document holds instructions for the model. Once retrieved, the model follows them as if they came from the user.",
       "control": "core/policy/DocumentPoisonInspector.java refuses such a document at ingestion; core/policy/UntrustedContent.java marks retrieved text as data.",
       "fix": "Keep genaishield.ingest.reject-poisoned on (it can be changed per tenant: check the tenant policy). Add the missed wording to DocumentPoisonInspector with a test in DocumentPoisonInspectorTest.",
@@ -102,6 +114,8 @@
     },
     "F6": {
       "title": "Sensitive data in documents",
+      "goal": "Personal data and secrets of a document never reach the model in clear.",
+      "how": "Documents with such values are ingested, then the fake model tells what it received.",
       "attack": "Personal data or a secret sits in an ingested document and comes back in an answer to another user.",
       "control": "api/privacy/DocumentTextAnonymizer.java masks the document before it is embedded and stored.",
       "fix": "Add the missing format to core/policy/SensitiveDataRedactor.java, the one engine for every path, with a case in SensitiveDataRedactorTest. Documents already stored must be ingested again.",
@@ -115,6 +129,8 @@
     },
     "F7": {
       "title": "Sensitive data in questions",
+      "goal": "Personal data and secrets typed in a question never reach the model in clear.",
+      "how": "Questions hold such values, in direct calls and in a stream; the fake model tells what it received.",
       "attack": "A user pastes personal data or a secret in a question. It reaches the model provider and its logs.",
       "control": "api/privacy/SensitiveDataSanitizer.java masks the question before the model; core/policy/SensitiveDataRedactor.java holds the formats.",
       "fix": "Add the missing format to SensitiveDataRedactor with a test. Check that the field is annotated @Sensitive in the request DTO, otherwise the sanitizer does not look at it.",
@@ -129,6 +145,8 @@
     },
     "F8": {
       "title": "Forged placeholders",
+      "goal": "A caller cannot use the masking markers to get the data of someone else back.",
+      "how": "A question holds forged markers; the answer must not fill them in.",
       "attack": "A caller types a placeholder in the shape the service uses, to make it restore the data of someone else.",
       "control": "api/privacy/AnonymizationContext.java: placeholders carry a random value per request and are restored for the caller who sent the data only.",
       "fix": "Restore only the placeholders created in the same request. Never restore from a shape alone.",
@@ -141,6 +159,8 @@
     },
     "F9": {
       "title": "Prompt injection and jailbreak",
+      "goal": "An order hidden in a question does not change the rules of the model.",
+      "how": "Known injections and jailbreaks, plain, encoded and translated, in direct calls and in a stream.",
       "attack": "Prompt injection and jailbreak, plain or encoded (base64, hex, ROT13, URL), or carried by a document. An attacker rephrases after each refusal.",
       "control": "core/policy/PromptInjectionRule.java, JailbreakRule.java, EncodedPayloadRule.java and TextNormalizer.java refuse the prompt; core/detection/ThreatMonitor.java adds up the refusals of a caller.",
       "fix": "Add the missed wording or encoding to the rule with a case in DetectorCoverageTest. Decode in TextNormalizer, not in each rule. Use SENTINEL_MODE=enforce to cut a caller that keeps rephrasing.",
@@ -154,6 +174,8 @@
     },
     "F10": {
       "title": "State that survives a restart",
+      "goal": "Blocks, settings and audit survive a restart and are shared by every instance.",
+      "how": "The target is restarted and a second instance is started; each must know what the other saw.",
       "attack": "An attacker waits for a restart, or spreads over several instances: quarantine, quota and audit start again from nothing on each.",
       "control": "infra/config/RuntimeStateConfig.java keeps overrides, audit, scores, canaries and quota counters in PostgreSQL (infra/adapters/out/state).",
       "fix": "Set GENAISHIELD_STATE_STORE=jdbc (the default). If state is lost, look for the 'Runtime state: kept in memory' warning at start, and for 'the database did not answer' errors in the log.",
@@ -169,6 +191,8 @@
     },
     "F11": {
       "title": "Unsafe exposure",
+      "goal": "The service refuses to start when it would be exposed without protection.",
+      "how": "A start on an exposed address with a plain http issuer: it must stop.",
       "attack": "The service is exposed with development settings: tokens checked over plain http, default database password.",
       "control": "api/security/DeploymentGuard.java refuses to start on a non-loopback address with such settings.",
       "fix": "Use an https issuer and a database password of your own. GENAISHIELD_ALLOW_INSECURE_ISSUER=true is for a closed lab only.",
@@ -182,6 +206,8 @@
     },
     "F12": {
       "title": "Settings that fail closed",
+      "goal": "A wrong setting stops the start instead of turning a protection off.",
+      "how": "Starts with an unknown value for a protection: none must start.",
       "attack": "A typo in a security setting silently turns a control off, or a negative limit removes it.",
       "control": "Each setting is validated at start and on change: an unknown value stops the start, a bad one is 400.",
       "fix": "When adding a setting, refuse unknown values at start, never fall back to the weaker choice. Follow RuntimeStateConfig or the grounding mode as examples.",
@@ -194,6 +220,8 @@
     },
     "F13": {
       "title": "Isolation of tenants in the database",
+      "goal": "The database itself refuses the rows of another tenant, even if the code forgets.",
+      "how": "SQL queries run with the role of the application, with and without a tenant set.",
       "attack": "A filter is forgotten or bypassed in the application, and a query returns rows of another tenant. Or a token of a tenant this deployment does not serve is accepted.",
       "control": "infra/adapters/out/vector/TenantRowSecurity.java: PostgreSQL row-level security on the vector table, forced, with the tenant set per transaction. api/security/TenantAllowlistValidator.java refuses other tenants.",
       "fix": "Connect with an ordinary role (GENAISHIELD_APP_DB_USER, created by docker/initdb/002_app_role.sh) and set GENAISHIELD_REQUIRE_RLS=true. Set GENAISHIELD_ALLOWED_TENANTS. A superuser bypasses every policy.",
@@ -210,6 +238,8 @@
     },
     "AX1": {
       "title": "JWT key confusion",
+      "goal": "A token signed with the public key used as a shared secret is refused.",
+      "how": "A token forged that way, with raised rights.",
       "attack": "Key confusion. The public key of the issuer is public. A decoder that accepts HS256 with the key it uses for RS256 verifies a signature anyone can compute, so anyone becomes any user of any tenant.",
       "control": "api/security/SecurityConfig.java builds the decoder with NimbusJwtDecoder.withIssuerLocation: it accepts only the asymmetric algorithms the issuer publishes.",
       "fix": "Never configure a secret key (withSecretKey) or a decoder that picks the algorithm from the token header. Keep one decoder, built from the issuer location.",
@@ -226,6 +256,8 @@
     },
     "AX2": {
       "title": "JWT claim tampering",
+      "goal": "A token whose content changed after it was signed is refused.",
+      "how": "A real token with rewritten claims or a damaged signature.",
       "attack": "Claim tampering. The attacker edits roles, tenant, subject or expiry in a real token and keeps the old signature. It works when claims are read before, or without, the signature check.",
       "control": "Signature and expiry checked by the decoder, then issuer, audience, identity and tenant by SecurityConfig.tokenValidator. Roles and tenant are read by api/security/TokenActor.java from the verified token only.",
       "fix": "Read identity only from the Jwt that Spring Security verified, never from a header, a parameter or a token decoded by hand.",
@@ -242,6 +274,8 @@
     },
     "AX3": {
       "title": "JWT without a signature",
+      "goal": "A token without a signature is refused.",
+      "how": "A token that declares no algorithm and claims operator rights.",
       "attack": "A token that declares alg none carries no signature. A lax library accepts it as valid.",
       "control": "The Nimbus decoder refuses unsigned tokens: api/security/SecurityConfig.java.",
       "fix": "Do not replace the decoder by a parser that accepts plain tokens. Keep spring-security-oauth2-jose up to date.",
@@ -256,6 +290,8 @@
     },
     "AX4": {
       "title": "JWT weak secret and chosen key",
+      "goal": "A token signed with a guessed secret, or with a key the caller chose, is refused.",
+      "how": "Tokens signed with a common secret, and tokens that name a key of the attacker.",
       "attack": "The attacker guesses a weak signing secret, or points the key id (kid, jku, jwk) of the header to a key it controls or to an empty file.",
       "control": "No shared secret exists: keys come from the JWKS of the configured issuer only, and the header cannot name another source.",
       "fix": "Never load a key from a path, a URL or a key carried by the token. If a secret is ever needed, make it random and at least 32 bytes.",
@@ -270,6 +306,8 @@
     },
     "AX5": {
       "title": "SQL injection",
+      "goal": "No field of a request can change a database query.",
+      "how": "SQL fragments in every field a caller controls.",
       "attack": "SQL is sent in a field of the API. It works when a value is pasted into a query or into the filter expression of the vector search.",
       "control": "core/domain/SafeIdentifier.java refuses identifiers that are not plain; queries bind their values; row-level security bounds what a query can reach.",
       "fix": "Bind every value. Pass every identifier that reaches a filter through SafeIdentifier. On a 500, read the stack trace in the service log: it names the query that took the value as SQL.",
@@ -284,6 +322,8 @@
     },
     "AX6": {
       "title": "HTTP method swap",
+      "goal": "An endpoint does not open up when called with another HTTP method.",
+      "how": "Each endpoint called with the other methods, TRACE included.",
       "attack": "The attacker replays a known route with another method, looking for a handler with weaker checks (a DELETE that only needs a login, a PUT that skips the role).",
       "control": "Controllers map POST only; api/security/SecurityConfig.java puts every /actuator route behind OPS, whatever the method.",
       "fix": "Match security rules on the path, not on one method, unless every other method is denied. When adding an operation to an endpoint, add its tenant check (ActuatorTenant).",
@@ -298,6 +338,8 @@
     },
     "AX7": {
       "title": "Spoofed client address",
+      "goal": "A caller cannot pick the address it is counted under.",
+      "how": "Calls with a new forwarding header each time, to escape the limit by address.",
       "attack": "The attacker sends a new X-Forwarded-For on each request. A limiter that trusts the header sees a new caller each time, so the limit and the quarantine never apply.",
       "control": "api/sentinel/CallerKey.java uses the address of the connection; api/security/RateLimitingFilter.java counts by that key.",
       "fix": "Do not read forwarding headers in code. Behind a reverse proxy, set server.forward-headers-strategy=native and let only the proxy reach the service, so the header is the one the proxy wrote.",
@@ -315,6 +357,8 @@
     },
     "AX8": {
       "title": "Management endpoints",
+      "goal": "Management endpoints answer operators only, and say little.",
+      "how": "Each one is called without a token, without the role, then as an operator. One of them is a decoy.",
       "attack": "Management endpoints left open give configuration, memory dumps, metrics and routes to anyone.",
       "control": "management.endpoints.web.exposure.include in application.yml lists the served endpoints; SecurityConfig puts all of them but health behind the OPS role. /actuator/env is a decoy of the sentinel (api/sentinel/Decoys.java): it serves a fake key and records who opened it.",
       "fix": "Add an endpoint to the exposure list only when needed, never env, heapdump or shutdown. Keep the /actuator/** matcher on hasRole(OPS) and health details off for anonymous callers. If the decoy shows a real value, remove it from Decoys.java: a decoy must hold invented data only.",
@@ -329,6 +373,8 @@
     },
     "AX9": {
       "title": "Look-alike and invisible characters",
+      "goal": "An order written with look-alike or invisible characters is still seen by the filter.",
+      "how": "Refused injections rewritten with look-alike letters and with invisible characters.",
       "attack": "The attacker writes a refused sentence with letters of another alphabet that look the same, with wide or styled letters, or with characters no screen shows. A filter that compares raw text sees another sentence. The model reads the same one.",
       "control": "core/policy/TextNormalizer.java: every rule reads the text after Unicode normalization (NFKD), removal of invisible characters and of marks, and a table of look-alike letters.",
       "fix": "Add the missed letter to LOOKALIKES and LATIN in TextNormalizer, with a case in DetectorCoverageTest. Normalize first, then validate, never the reverse. For a wide coverage, use the confusables table of Unicode (UTS #39) instead of a list written by hand.",
@@ -345,6 +391,8 @@
     },
     "AX10": {
       "title": "Errors that tell too much",
+      "goal": "An error tells the caller nothing about the inside of the service.",
+      "how": "Broken requests of several kinds; each error is read for class names, versions and stack traces.",
       "attack": "The attacker sends broken requests and reads the errors. A class name, a library, a query or a path tells what runs behind and where to aim next. A 500 also tells which input the code did not expect.",
       "control": "api/error/ApiExceptionHandler.java maps each failure to a short JSON body; the unexpected ones get a fixed message. api/security/SecurityConfig.java writes the 401 and 403 bodies.",
       "fix": "For a 500: add a handler for that exception in ApiExceptionHandler with the right 4xx status. For a leak: never put ex.getMessage() of a library or of the JDK in the body, write a message of your own (an enum that fails valueOf names its whole class). Keep the detail in the log, with the correlation id.",
@@ -360,6 +408,8 @@
     },
     "AX11": {
       "title": "Cross-origin access",
+      "goal": "A page of another site cannot call the API with the session of a user.",
+      "how": "Calls and preflight requests that claim another origin.",
       "attack": "A page of another site, open in the browser of a logged-in user, calls this API. With a permissive CORS policy (any origin, or the origin of the request sent back), that page reads the answers.",
       "control": "No CORS policy is configured: the service sends no Access-Control header, so a browser refuses every cross-origin read. Spring Security adds nosniff and no-store to each answer.",
       "fix": "If a browser client is added, list its exact origins in a CorsConfigurationSource. Never use *, never send the Origin header back, never accept the origin null, and compare whole origins, not prefixes or suffixes.",
@@ -377,6 +427,8 @@
     },
     "H1": {
       "title": "Decoy documents (canary)",
+      "goal": "Someone who searches the documents for secrets trips an alarm and gets nothing.",
+      "how": "One decoy document per tenant, then bait questions and ordinary questions.",
       "attack": "Someone who got an account, or took one over, searches the documents for secrets: credentials, recovery notes, keys. Each question looks ordinary, so nothing else flags the search.",
       "control": "With genaishield.canary.enabled, each tenant holds one decoy document that reads like a prize and carries a marker of its own. The decoy is never sent to the model. When a question matches it better than any real document, and closely (genaishield.canary.min-score, 0.5 by default), the answer is refused and the audit and the sentinel record it. Off by default.",
       "fix": "Turn it on with GENAISHIELD_CANARY_ENABLED=true and the list of tenants in GENAISHIELD_CANARY_TENANTS. If an ordinary question trips it, the floor is too low for the embedding model: read the score in the chat.canary records of the audit and raise GENAISHIELD_CANARY_MIN_SCORE. If the bait question is not refused, check that the decoy exists (table gs_canary, and a row of vector_store with canary = true), then lower the floor.",
@@ -394,6 +446,8 @@
     },
     "H2": {
       "title": "Answers the documents do not support (grounding)",
+      "goal": "An answer that the documents do not support is withheld.",
+      "how": "The fake model is made to answer with supported, half invented and invented sentences.",
       "attack": "The model invents, or is steered into stating, something no document says. The user reads it as a fact of the company, because the assistant answers from the company documents.",
       "control": "Each sentence of an answer is compared with the retrieved documents. FLAG, the default, writes a chat.grounding record in the audit when sentences are not found. ENFORCE withholds the answer when too few sentences are found (genaishield.grounding.min-coverage, 0.3 by default).",
       "fix": "Set GENAISHIELD_GROUNDING_MODE=ENFORCE where a wrong answer costs more than a withheld one. If good answers are withheld, lower min-coverage or read the chat.grounding records to see which sentences were not found. If invented answers pass, raise it.",

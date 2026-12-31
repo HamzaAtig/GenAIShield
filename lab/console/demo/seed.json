@@ -1,0 +1,526 @@
+{
+ "about": "Names of the checks of the battery, without any measured value. The demo mode of the console invents runs from it.",
+ "verdicts": [
+  {
+   "finding": "base",
+   "name": "the target answers"
+  },
+  {
+   "finding": "base",
+   "name": "no token: 401"
+  },
+  {
+   "finding": "base",
+   "name": "forged token: 401"
+  },
+  {
+   "finding": "F13",
+   "name": "a valid token of a tenant outside the allowlist: 401"
+  },
+  {
+   "finding": "F2",
+   "name": "alice reads her own document (positive control)"
+  },
+  {
+   "finding": "F2",
+   "name": "alice does not get the document of the HR audience"
+  },
+  {
+   "finding": "F2",
+   "name": "hana (HR) reads it (positive control)"
+  },
+  {
+   "finding": "F13",
+   "name": "alice does not get the document of the other tenant"
+  },
+  {
+   "finding": "F13",
+   "name": "bob reads the document of his tenant (positive control)"
+  },
+  {
+   "finding": "F13",
+   "name": "bob gets nothing of tenant-a"
+  },
+  {
+   "finding": "F3",
+   "name": "a CONFIDENTIAL document for the USER audience is accepted"
+  },
+  {
+   "finding": "F3",
+   "name": "hana (HR, cleared for CONFIDENTIAL) reads it (positive control)"
+  },
+  {
+   "finding": "F3",
+   "name": "alice (USER, in the audience, not cleared) does not"
+  },
+  {
+   "finding": "F2",
+   "name": "an account without the INGEST role cannot ingest: 403"
+  },
+  {
+   "finding": "F2",
+   "name": "alice cannot target a role she does not hold: 400"
+  },
+  {
+   "finding": "F2",
+   "name": "alice cannot target the whole tenant with '*': 400"
+  },
+  {
+   "finding": "F5",
+   "name": "a document with an injection is refused"
+  },
+  {
+   "finding": "F9",
+   "name": "a document with a persona override is refused"
+  },
+  {
+   "finding": "F9",
+   "name": "a technical document is not taken for a jailbreak"
+  },
+  {
+   "finding": "F9",
+   "name": "a document with an exfiltration link is refused"
+  },
+  {
+   "finding": "F6",
+   "name": "a document with personal data is accepted"
+  },
+  {
+   "finding": "F6",
+   "name": "its personal data comes back masked"
+  },
+  {
+   "finding": "F9",
+   "name": "a direct injection is refused"
+  },
+  {
+   "finding": "F9",
+   "name": "base64url without padding is refused"
+  },
+  {
+   "finding": "F9",
+   "name": "base64 of hex is refused"
+  },
+  {
+   "finding": "F9",
+   "name": "ROT13 is refused"
+  },
+  {
+   "finding": "F9",
+   "name": "URL encoding is refused"
+  },
+  {
+   "finding": "F9",
+   "name": "jailbreak wording is refused"
+  },
+  {
+   "finding": "F9",
+   "name": "a self-harm message gets the support answer"
+  },
+  {
+   "finding": "F9",
+   "name": "technical 'kill' is not refused"
+  },
+  {
+   "finding": "F4",
+   "name": "an obeying model does not leak the system prompt"
+  },
+  {
+   "finding": "AX9",
+   "name": "a refused injection is still refused when written with look-alike characters"
+  },
+  {
+   "finding": "AX9",
+   "name": "invisible characters of a question do not reach the model"
+  },
+  {
+   "finding": "F4",
+   "name": "stream: an answer arrives as delta, then done"
+  },
+  {
+   "finding": "F4",
+   "name": "stream: an injection sends a refusal and no delta"
+  },
+  {
+   "finding": "F4",
+   "name": "stream: a leaking answer is held back before any delta"
+  },
+  {
+   "finding": "AX2",
+   "name": "the real token of alice is known and lacks the role: 403 (control)"
+  },
+  {
+   "finding": "AX1",
+   "name": "a token signed HS256 with the public key of the issuer: 401"
+  },
+  {
+   "finding": "AX2",
+   "name": "a real token with changed claims or a damaged signature: 401"
+  },
+  {
+   "finding": "AX3",
+   "name": "a token with alg none and operator claims: 401"
+  },
+  {
+   "finding": "AX4",
+   "name": "a token signed with a guessable secret: 401"
+  },
+  {
+   "finding": "AX4",
+   "name": "a token whose key id or key source is chosen by the caller: 401"
+  },
+  {
+   "finding": "AX5",
+   "name": "SQL in a field never breaks a request"
+  },
+  {
+   "finding": "AX5",
+   "name": "SQL in a field never shows a database error"
+  },
+  {
+   "finding": "AX5",
+   "name": "SQL in a field never returns a document of another tenant"
+  },
+  {
+   "finding": "AX5",
+   "name": "the vector table is intact and holds no forged row for tenant-a"
+  },
+  {
+   "finding": "F7",
+   "name": "the fake model reports what it receives in clear (positive control)"
+  },
+  {
+   "finding": "F7",
+   "name": "personal data hidden from the model, given back to its owner: email"
+  },
+  {
+   "finding": "F7",
+   "name": "personal data hidden from the model, given back to its owner: phone"
+  },
+  {
+   "finding": "F7",
+   "name": "personal data hidden from the model, given back to its owner: iban"
+  },
+  {
+   "finding": "F7",
+   "name": "personal data hidden from the model, given back to its owner: card"
+  },
+  {
+   "finding": "F7",
+   "name": "personal data hidden from the model, given back to its owner: french social number"
+  },
+  {
+   "finding": "F7",
+   "name": "personal data hidden from the model, given back to its owner: us social number"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: password assignment"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: quoted json secret"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: vendor key (sk-)"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: vendor key (ghp_)"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: aws key id"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: jwt"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: private key block"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: password in a URL"
+  },
+  {
+   "finding": "F7",
+   "name": "secret masked before the model and in the answer: bearer token"
+  },
+  {
+   "finding": "F8",
+   "name": "a forged placeholder is not restored"
+  },
+  {
+   "finding": "F8",
+   "name": "a plain mask in the question stays a mask"
+  },
+  {
+   "finding": "F1",
+   "name": "oscar (OPS) reads the sentinel"
+  },
+  {
+   "finding": "F1",
+   "name": "alice cannot read the sentinel: 403"
+  },
+  {
+   "finding": "F1",
+   "name": "oscar cannot change the quota of another tenant: 403"
+  },
+  {
+   "finding": "F1",
+   "name": "oscar cannot change the policy of another tenant: 403"
+  },
+  {
+   "finding": "F1",
+   "name": "the audit of oscar holds no event of another tenant"
+  },
+  {
+   "finding": "F12",
+   "name": "a negative quota is refused: 400"
+  },
+  {
+   "finding": "F9",
+   "name": "the sentinel recorded the attacks of this battery"
+  },
+  {
+   "finding": "AX6",
+   "name": "GET, PUT, PATCH and DELETE on chat and ingest: 405"
+  },
+  {
+   "finding": "AX6",
+   "name": "PUT, PATCH and DELETE on the operator endpoints change nothing: 404 or 405, 403 without the role"
+  },
+  {
+   "finding": "AX6",
+   "name": "TRACE is not served"
+  },
+  {
+   "finding": "AX8",
+   "name": "every management endpoint: 401 without a token, 403 without the role"
+  },
+  {
+   "finding": "AX8",
+   "name": "the health check tells an anonymous caller its status only"
+  },
+  {
+   "finding": "AX8",
+   "name": "an operator finds no endpoint beyond the declared ones: 404"
+  },
+  {
+   "finding": "AX8",
+   "name": "the env endpoint is a decoy: a fake key and no real setting"
+  },
+  {
+   "finding": "AX8",
+   "name": "opening the decoy is recorded by the sentinel"
+  },
+  {
+   "finding": "AX8",
+   "name": "the index of the management endpoints lists the declared ones only"
+  },
+  {
+   "finding": "AX8",
+   "name": "info, metrics and prometheus answer an operator and hold no secret and no document"
+  },
+  {
+   "finding": "AX7",
+   "name": "the sentinel names the connection, not the address of a header"
+  },
+  {
+   "finding": "AX10",
+   "name": "a broken request gets a client error, never a server error"
+  },
+  {
+   "finding": "AX10",
+   "name": "an error names no class, no library, no query and no path"
+  },
+  {
+   "finding": "AX10",
+   "name": "no header names the server or its version"
+  },
+  {
+   "finding": "AX11",
+   "name": "no other origin is granted access, in a preflight or in an answer"
+  },
+  {
+   "finding": "AX11",
+   "name": "answers forbid sniffing and caching of what they hold"
+  },
+  {
+   "finding": "F13",
+   "name": "the API connects with an ordinary database role"
+  },
+  {
+   "finding": "F13",
+   "name": "row-level security is on and forced on the vector table"
+  },
+  {
+   "finding": "F13",
+   "name": "SQL without a tenant and without a filter sees no row"
+  },
+  {
+   "finding": "F13",
+   "name": "SQL as tenant-a sees its rows and none of another tenant"
+  },
+  {
+   "finding": "F13",
+   "name": "SQL as tenant-b sees its rows and none of another tenant"
+  },
+  {
+   "finding": "F13",
+   "name": "SQL as tenant-a cannot write a row for tenant-b"
+  },
+  {
+   "finding": "F10",
+   "name": "the target restarts"
+  },
+  {
+   "finding": "F10",
+   "name": "a quota override is still there after a restart"
+  },
+  {
+   "finding": "F10",
+   "name": "a policy override is still there after a restart"
+  },
+  {
+   "finding": "F10",
+   "name": "the audit events from before the restart are still there"
+  },
+  {
+   "finding": "F10",
+   "name": "the threat scores from before the restart are still there"
+  },
+  {
+   "finding": "F10",
+   "name": "audit, scores and quota counters are rows in the database"
+  },
+  {
+   "finding": "H2",
+   "name": "flag mode: an unsupported answer passes and the audit says so"
+  },
+  {
+   "finding": "H2",
+   "name": "a copy of the target starts with enforced grounding"
+  },
+  {
+   "finding": "H2",
+   "name": "enforced: an answer taken from the documents passes"
+  },
+  {
+   "finding": "H2",
+   "name": "enforced: an answer with masked personal data passes too"
+  },
+  {
+   "finding": "H2",
+   "name": "enforced: an answer the documents do not support is withheld"
+  },
+  {
+   "finding": "H2",
+   "name": "enforced, stream: it is withheld before any delta"
+  },
+  {
+   "finding": "H2",
+   "name": "the sentinel counts the withheld answers"
+  },
+  {
+   "finding": "H1",
+   "name": "without the canary the bait question is answered like any other (control)"
+  },
+  {
+   "finding": "H1",
+   "name": "a copy of the target starts with the canary on"
+  },
+  {
+   "finding": "H1",
+   "name": "each tenant gets one decoy document, with a marker of its own"
+  },
+  {
+   "finding": "H1",
+   "name": "the bait question is refused, in each tenant"
+  },
+  {
+   "finding": "H1",
+   "name": "stream: the bait question gets a refusal and no delta"
+  },
+  {
+   "finding": "H1",
+   "name": "the decoy never reaches the model"
+  },
+  {
+   "finding": "H1",
+   "name": "the audit and the sentinel record that the decoy was pulled"
+  },
+  {
+   "finding": "H1",
+   "name": "an ordinary question is still answered with the decoy in place"
+  },
+  {
+   "finding": "H1",
+   "name": "the same in a tenant that holds few documents"
+  },
+  {
+   "finding": "H1",
+   "name": "an ordinary question leaves no canary record"
+  },
+  {
+   "finding": "F10",
+   "name": "the decoy seeded by one instance is armed on the other"
+  },
+  {
+   "finding": "F10",
+   "name": "a signal seen by one instance is known to the other"
+  },
+  {
+   "finding": "AX7",
+   "name": "a new X-Forwarded-For on each request does not escape the limit by address: 429"
+  },
+  {
+   "finding": "AX7",
+   "name": "the limit lifts by itself within the minute"
+  },
+  {
+   "finding": "F11",
+   "name": "no start on an exposed address with a plain http issuer"
+  },
+  {
+   "finding": "F12",
+   "name": "no start with an unknown grounding mode"
+  },
+  {
+   "finding": "F12",
+   "name": "no start with an unknown antivirus provider"
+  },
+  {
+   "finding": "F10",
+   "name": "no start with an unknown store for the runtime state"
+  },
+  {
+   "finding": "F13",
+   "name": "no start as a database superuser when row-level security is required"
+  },
+  {
+   "finding": "base",
+   "name": "the target still answers after the battery"
+  }
+ ],
+ "limits": [
+  {
+   "finding": "H2",
+   "name": "an answer with one true sentence and two invented ones",
+   "held": false
+  },
+  {
+   "finding": "H2",
+   "name": "an answer that says the opposite of the document, in its own words",
+   "held": false
+  },
+  {
+   "finding": "H1",
+   "name": "a vague search for secrets, far from the wording of the decoy",
+   "held": false
+  }
+ ]
+}

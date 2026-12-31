@@ -133,6 +133,7 @@ class HttpTest(unittest.TestCase):
         server.Handler.token = "test-token"
         server.Handler.index = server.Index(folder)
         server.Handler.launcher = server.Launcher(["/bin/sh", "-c", "true"])
+        server.Handler.targets = server.Targets(os.path.join(folder, "targets.json"))
         cls.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         server.Handler.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -185,6 +186,93 @@ class HttpTest(unittest.TestCase):
         status, body, _ = self.call("GET", "/../../lab.conf", token=None)
         self.assertNotIn(b"ARTEX_COMMIT", body)
         self.assertIn(status, (200, 503))
+
+
+    def test_a_target_is_kept_with_the_chains_its_technologies_allow(self):
+        target = {"name": " Test app ", "apiBase": "https://api.test.example", "stack": ["jwt", "apigee", "oracle", "jwt"],
+                  "partners": [{"name": "IdP", "url": "https://idp.test.example", "allowed": "yes"}],
+                  "accounts": [{"name": "alice", "role": "USER", "tenant": "a", "secretRef": "vault:alice", "password": "x"}],
+                  "authorized": True, "unknown": "dropped"}
+        status, body, _ = self.call("PUT", "/api/targets/t1abc", body=json.dumps(target))
+        self.assertEqual(status, 200)
+        saved = json.loads(body)
+        self.assertEqual((saved["name"], saved["stack"], saved["environment"]), ("Test app", ["apigee", "jwt", "oracle"], "test"))
+        self.assertNotIn("unknown", saved)
+        self.assertEqual(saved["partners"][0]["allowed"], False)     # only a real true counts as an agreement
+        self.assertNotIn("password", saved["accounts"][0])           # a secret is named, never kept
+        listed = json.loads(self.call("GET", "/api/targets")[1])["items"]
+        self.assertEqual(listed[0]["proposed"]["combos"], ["gateway-then-token"])
+        self.assertEqual(json.loads(self.call("DELETE", "/api/targets/t1abc")[1]), {"deleted": True})
+        self.assertEqual(json.loads(self.call("GET", "/api/targets")[1])["items"], [])
+
+    def test_a_value_outside_the_lists_is_refused(self):
+        for wrong, field in (({"stack": ["websphere", "cobol"]}, "stack"), ({"environment": "production"}, "environment"),
+                             ({"origin": "moon"}, "origin"), ({"name": "x" * 121}, "name"), ({"accounts": "alice"}, "accounts")):
+            status, body, _ = self.call("PUT", "/api/targets/t2", body=json.dumps(wrong))
+            self.assertEqual((status, json.loads(body)), (400, {"error": "invalid_target", "field": field}))
+        self.assertEqual(400, self.call("PUT", "/api/targets/..%2Fx", body="{}")[0])
+        self.assertEqual(400, self.call("PUT", "/api/targets/t2", body="{not json")[0])
+        self.assertEqual(json.loads(self.call("GET", "/api/targets")[1])["items"], [])
+
+    def test_changing_a_target_needs_the_token_and_the_right_host(self):
+        self.assertEqual(401, self.call("PUT", "/api/targets/t3", token=None, body="{}")[0])
+        self.assertEqual(401, self.call("DELETE", "/api/targets/t3", token="wrong")[0])
+        self.assertEqual(403, self.call("PUT", "/api/targets/t3", host="evil.example", body="{}")[0])
+        self.assertEqual(404, self.call("PUT", "/api/launch", body="{}")[0])
+
+    def test_the_lists_are_whole_in_both_languages(self):
+        stack = json.loads(self.call("GET", "/api/stack")[1])
+        layers = {layer["id"] for layer in stack["layers"]}
+        ids = [tech["id"] for tech in stack["technologies"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        for tech in stack["technologies"]:
+            self.assertIn(tech["layer"], layers)
+            self.assertTrue(tech["adds"]["en"] and tech["adds"]["fr"])
+        for combo in stack["combos"]:
+            self.assertTrue(combo["title"]["fr"] and combo["why"]["fr"])
+            for group in combo["needs"]:
+                self.assertTrue(set(group) <= set(ids))
+        self.assertNotRegex(json.dumps(stack, ensure_ascii=False), "[\u2013\u2014]")
+        self.assertEqual(server.combos_of(["apache", "tomcat", "struts"], stack),
+                         ["path-mismatch", "upload-then-run", "admin-around-front"])
+
+
+
+class DemoTest(unittest.TestCase):
+    """The demo mode: invented runs in a folder of their own, and a played run."""
+
+    def setUp(self):
+        self.demo = server.load_demo()
+        self.folder = tempfile.mkdtemp()
+        self.demo.build(self.folder)
+        self.index = server.Index(self.folder)
+
+    def test_the_story_fills_every_page(self):
+        page = self.index.runs(size=50)
+        self.assertEqual(page["total"], len(self.demo.STORY))
+        latest = self.index.overview()["latest"]
+        self.assertEqual((latest["failed"], latest["worst"]), (2, "high"))
+        self.assertEqual(len(latest["changes"]["regressed"]), 2)
+        self.assertTrue(latest["version"]["subject"].startswith("Demo:"))
+        self.assertIn("critical", {run["worst"] for run in page["items"]})
+        self.assertIn(0, {run["failed"] for run in page["items"]})
+
+    def test_a_played_run_ends_with_a_new_result(self):
+        launcher = server.Launcher([sys.executable, "-I", os.path.join(os.path.dirname(server.__file__), "demo.py"),
+                                    "run", self.folder], turn_off=False)
+        self.assertTrue(launcher.start())
+        deadline = time.time() + 30
+        while launcher.snapshot()["state"] == "running" and time.time() < deadline:
+            time.sleep(0.2)
+        state = launcher.snapshot()
+        self.assertEqual(state["state"], "done")
+        self.assertEqual([step["state"] for step in state["steps"]], ["done"] * 5)
+        self.assertIsNotNone(self.index.run(state["resultId"]))
+        self.assertEqual(self.index.runs(size=50)["total"], len(self.demo.STORY) + 1)
+
+    def test_the_demo_never_names_the_lab(self):
+        self.assertTrue(self.demo.LAB["demo"])
+        self.assertFalse(self.demo.LAB["campaignExists"])
 
 
 if __name__ == "__main__":

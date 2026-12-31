@@ -107,6 +107,9 @@ is needed after that.
 | History | every run kept in `lab/results/`, with search, dates and pages |
 | Report of a run | one report, three readings: decision maker, architect, team that corrects |
 | Reference sources | where to read about each attack and its correction |
+| Test catalogue | one card per control: its goal, how it is tested, how it did in the latest test |
+| Test modes | five ways to test, what each is for, how it is steered, what its report holds |
+| Test targets | what a test would run against: addresses, technical context, partners, accounts, rules |
 
 - English and French, light and dark. No tag and no commit hash on screen: titles and dates instead.
 - The server is one Python file without dependency (`console/server.py`). It listens on `127.0.0.1`
@@ -116,6 +119,21 @@ is needed after that.
 - The history is the JSON files of `lab/results/`. `console.db` is only an index: delete it at will.
 - The severity of each family of checks and its French texts are in `guest/guide.json` and
   `console/build_fr.py`. After a change of the French texts: `python3 -I lab/console/build_fr.py`.
+
+What is real and what is a mock-up:
+
+- Real: the regression battery, its results, the catalogue. The battery has one fixed target, the lab copy.
+- Mock-up: the four other modes (configuration audit, targeted campaign, combined scenarios, adaptive
+  exploration), the stop with a human in the loop, and the use of a target. The pages say so.
+- A target is kept in `lab/results/targets.json`. Its technical context is made of the closed lists of
+  `console/stack.json` (hosting, servers, front, identity, application code, databases, AI, model). The
+  server refuses any value outside these lists, so the pages and a future test read the same words. A
+  layer left empty is "to discover". No password is kept: an account names where its secret is.
+- `stack.json` also says which checks a technology would add and which chains two technologies make
+  possible. None of these checks is written yet.
+
+`lab.sh console --demo` shows invented runs and touches neither the lab nor its results: a way to look
+at the pages on a Mac without the lab machine. Every page then says that the data is invented.
 
 Tests: `python3 lab/console/test_server.py`, and `npm test` in `lab/console/web`.
 

@@ -69,3 +69,31 @@ describe("guide", () => {
     expect(bySeverity(guide, verdicts).map((v) => v.finding)).toEqual(["base", "F9"]);
   });
 });
+
+import { combosOf, techsOf, type Stack } from "./stack";
+import { addresses, emptyTarget, missing } from "./targets";
+
+describe("targets", () => {
+  it("needs a name, one address and the right to test, nothing else", () => {
+    const target = emptyTarget();
+    expect(missing(target)).toEqual(["name", "address", "authorized"]);
+    Object.assign(target, { name: "Test", hosts: " 10.0.0.1 \n\n10.0.0.2", authorized: true });
+    expect(missing(target)).toEqual([]);
+    expect(addresses(target)).toEqual(["10.0.0.1", "10.0.0.2"]);
+  });
+});
+
+describe("stack", () => {
+  const text = { en: "x", fr: "x" };
+  const stack: Stack = {
+    enums: {}, layers: [],
+    technologies: ["apigee", "jwt", "oidc"].map((id) => ({ id, label: id, layer: "l", adds: text })),
+    combos: [{ id: "c1", needs: [["apigee"], ["jwt", "oidc"]], title: text, why: text }],
+  };
+  it("proposes a chain only when its technologies meet", () => {
+    expect(combosOf(stack, [])).toEqual([]);
+    expect(combosOf(stack, ["apigee"])).toEqual([]);
+    expect(combosOf(stack, ["apigee", "oidc"]).map((c) => c.id)).toEqual(["c1"]);
+    expect(techsOf(stack, ["jwt", "unknown"]).map((tech) => tech.id)).toEqual(["jwt"]);
+  });
+});

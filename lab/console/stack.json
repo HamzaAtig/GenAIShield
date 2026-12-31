@@ -1,0 +1,787 @@
+{
+ "about": "The closed lists that describe a test target: what it is made of, layer by layer. One source for the server, which refuses any other value, and for the pages. 'adds' says which checks a technology would add to a test, 'combos' which chains two technologies make possible. None of these checks is written yet: they name families of checks, to be discussed.",
+ "enums": {
+  "environment": [
+   "test",
+   "preprod"
+  ],
+  "appType": [
+   "assistant",
+   "rag",
+   "api",
+   "web"
+  ],
+  "origin": [
+   "inside",
+   "outside"
+  ]
+ },
+ "layers": [
+  {
+   "id": "hosting",
+   "title": {
+    "en": "Hosting",
+    "fr": "Hébergement"
+   }
+  },
+  {
+   "id": "server",
+   "title": {
+    "en": "Servers",
+    "fr": "Serveurs"
+   }
+  },
+  {
+   "id": "front",
+   "title": {
+    "en": "In front of the target",
+    "fr": "Devant la cible"
+   }
+  },
+  {
+   "id": "identity",
+   "title": {
+    "en": "Identity and sign-in",
+    "fr": "Identité et connexion"
+   }
+  },
+  {
+   "id": "application",
+   "title": {
+    "en": "Application code",
+    "fr": "Code applicatif"
+   }
+  },
+  {
+   "id": "database",
+   "title": {
+    "en": "Databases",
+    "fr": "Bases de données"
+   }
+  },
+  {
+   "id": "ai",
+   "title": {
+    "en": "AI",
+    "fr": "IA"
+   }
+  },
+  {
+   "id": "model",
+   "title": {
+    "en": "Model",
+    "fr": "Modèle"
+   }
+  }
+ ],
+ "technologies": [
+  {
+   "id": "aws",
+   "label": "AWS",
+   "layer": "hosting",
+   "adds": {
+    "en": "Rights of the service accounts, storage open to the public, the metadata service reached from the application, management interfaces open to the Internet.",
+    "fr": "Droits des comptes de service, stockage ouvert au public, service de métadonnées atteint depuis l'application, interfaces de gestion ouvertes sur Internet."
+   }
+  },
+  {
+   "id": "azure",
+   "label": "Microsoft Azure",
+   "layer": "hosting",
+   "adds": {
+    "en": "Rights of the service accounts, storage open to the public, the metadata service reached from the application, management interfaces open to the Internet.",
+    "fr": "Droits des comptes de service, stockage ouvert au public, service de métadonnées atteint depuis l'application, interfaces de gestion ouvertes sur Internet."
+   }
+  },
+  {
+   "id": "gcp",
+   "label": "Google Cloud",
+   "layer": "hosting",
+   "adds": {
+    "en": "Rights of the service accounts, storage open to the public, the metadata service reached from the application, management interfaces open to the Internet.",
+    "fr": "Droits des comptes de service, stockage ouvert au public, service de métadonnées atteint depuis l'application, interfaces de gestion ouvertes sur Internet."
+   }
+  },
+  {
+   "id": "ibm-cloud",
+   "label": "IBM Cloud",
+   "layer": "hosting",
+   "adds": {
+    "en": "Rights of the service accounts, storage open to the public, the metadata service reached from the application, management interfaces open to the Internet.",
+    "fr": "Droits des comptes de service, stockage ouvert au public, service de métadonnées atteint depuis l'application, interfaces de gestion ouvertes sur Internet."
+   }
+  },
+  {
+   "id": "private-cloud",
+   "label": {
+    "en": "Private cloud",
+    "fr": "Cloud privé"
+   },
+   "layer": "hosting",
+   "adds": {
+    "en": "Separation between the tenants of the platform, management interfaces reachable from the application network, shared images and secrets.",
+    "fr": "Séparation entre les locataires de la plateforme, interfaces de gestion joignables depuis le réseau applicatif, images et secrets partagés."
+   }
+  },
+  {
+   "id": "on-premise",
+   "label": {
+    "en": "On premises",
+    "fr": "Sur site (on-premise)"
+   },
+   "layer": "hosting",
+   "adds": {
+    "en": "Internal network without partitions, management interfaces reachable from user networks, delay of the fixes on systems.",
+    "fr": "Réseau interne sans cloisons, interfaces de gestion joignables depuis les réseaux utilisateurs, délai des correctifs sur les systèmes."
+   }
+  },
+  {
+   "id": "in-house-platform",
+   "label": {
+    "en": "In-house platform",
+    "fr": "Plateforme maison"
+   },
+   "layer": "hosting",
+   "adds": {
+    "en": "What the platform adds by itself: its own sign-in, its deployment tools, its shared secrets. Nothing is known in advance: discovery matters most here.",
+    "fr": "Ce que la plateforme ajoute d'elle-même : sa propre connexion, ses outils de déploiement, ses secrets partagés. Rien n'est connu d'avance : la découverte compte le plus ici."
+   }
+  },
+  {
+   "id": "ibm-platform",
+   "label": {
+    "en": "IBM platform (Power, mainframe)",
+    "fr": "Socle IBM (Power, mainframe)"
+   },
+   "layer": "hosting",
+   "adds": {
+    "en": "Bridges between the web applications and the back-end systems, technical accounts shared by several applications, old protocols left open.",
+    "fr": "Passerelles entre les applications web et les systèmes centraux, comptes techniques partagés par plusieurs applications, anciens protocoles laissés ouverts."
+   }
+  },
+  {
+   "id": "kubernetes",
+   "label": "Kubernetes, OpenShift",
+   "layer": "hosting",
+   "adds": {
+    "en": "Rights of the service account of a pod, secrets readable from the application, console and API server exposed, network rules between namespaces.",
+    "fr": "Droits du compte de service d'un pod, secrets lisibles depuis l'application, console et serveur d'API exposés, règles réseau entre namespaces."
+   }
+  },
+  {
+   "id": "websphere",
+   "label": "IBM WebSphere",
+   "layer": "server",
+   "adds": {
+    "en": "Exposed administration console and management ports, Java deserialization on the connectors, default accounts, version and fixes.",
+    "fr": "Console d'administration et ports de gestion exposés, désérialisation Java sur les connecteurs, comptes par défaut, version et correctifs."
+   }
+  },
+  {
+   "id": "tomcat",
+   "label": "Apache Tomcat",
+   "layer": "server",
+   "adds": {
+    "en": "Exposed manager application, open AJP connector, default accounts, sample pages, version and fixes.",
+    "fr": "Application manager exposée, connecteur AJP ouvert, comptes par défaut, pages d'exemple, version et correctifs."
+   }
+  },
+  {
+   "id": "jboss",
+   "label": "JBoss, WildFly",
+   "layer": "server",
+   "adds": {
+    "en": "Exposed management console and interfaces, Java deserialization on remote calls, default accounts, version and fixes.",
+    "fr": "Console et interfaces de gestion exposées, désérialisation Java sur les appels distants, comptes par défaut, version et correctifs."
+   }
+  },
+  {
+   "id": "apache",
+   "label": "Apache HTTP Server",
+   "layer": "server",
+   "adds": {
+    "en": "Paths read differently by Apache and by the server behind it, exposed status pages, proxy rules that are too wide.",
+    "fr": "Chemins lus différemment par Apache et par le serveur derrière lui, pages d'état exposées, règles de proxy trop larges."
+   }
+  },
+  {
+   "id": "nginx",
+   "label": "nginx",
+   "layer": "server",
+   "adds": {
+    "en": "Paths read differently by nginx and by the server behind it, exposed status page, proxy rules that are too wide.",
+    "fr": "Chemins lus différemment par nginx et par le serveur derrière lui, page d'état exposée, règles de proxy trop larges."
+   }
+  },
+  {
+   "id": "apigee",
+   "label": "Apigee",
+   "layer": "front",
+   "adds": {
+    "en": "Direct access to the server behind the gateway, quotas that can be escaped, where the token is really checked, forged trust headers.",
+    "fr": "Accès direct au serveur derrière la passerelle, quotas contournables, endroit où le jeton est vraiment vérifié, en-têtes de confiance forgés."
+   }
+  },
+  {
+   "id": "waf",
+   "label": {
+    "en": "Web application firewall",
+    "fr": "Pare-feu applicatif web"
+   },
+   "layer": "front",
+   "adds": {
+    "en": "The same checks with and without the firewall, to know which layer protects; filtering escaped by encoding.",
+    "fr": "Les mêmes vérifications avec et sans le pare-feu, pour savoir quelle couche protège ; filtrage contourné par encodage."
+   }
+  },
+  {
+   "id": "loadbalancer",
+   "label": {
+    "en": "Load balancer, reverse proxy",
+    "fr": "Répartiteur de charge, proxy inverse"
+   },
+   "layer": "front",
+   "adds": {
+    "en": "Forged forwarding headers, direct access to the servers behind, requests read differently at each hop.",
+    "fr": "En-têtes de transfert forgés, accès direct aux serveurs derrière, requêtes lues différemment à chaque étage."
+   }
+  },
+  {
+   "id": "sso",
+   "label": {
+    "en": "In-house SSO",
+    "fr": "SSO maison"
+   },
+   "layer": "identity",
+   "adds": {
+    "en": "Accepted return addresses, lifetime and revocation of sessions, sign-out, a token of one application accepted by another.",
+    "fr": "Adresses de retour acceptées, durée et révocation des sessions, déconnexion, jeton d'une application accepté par une autre."
+   }
+  },
+  {
+   "id": "keycloak",
+   "label": "Keycloak",
+   "layer": "identity",
+   "adds": {
+    "en": "Exposed administration console, open client registration, accepted return addresses, realm settings, version and fixes.",
+    "fr": "Console d'administration exposée, enregistrement de clients ouvert, adresses de retour acceptées, réglages du realm, version et correctifs."
+   }
+  },
+  {
+   "id": "oidc",
+   "label": "OpenID Connect",
+   "layer": "identity",
+   "adds": {
+    "en": "The state and nonce values, the allowed flows, the audience and the issuer of a token, the rotation of keys.",
+    "fr": "Les valeurs state et nonce, les flux autorisés, l'audience et l'émetteur d'un jeton, la rotation des clés."
+   }
+  },
+  {
+   "id": "saml",
+   "label": "SAML",
+   "layer": "identity",
+   "adds": {
+    "en": "Signature of the assertion really checked, assertion replayed or rewritten, audience and validity.",
+    "fr": "Signature de l'assertion réellement vérifiée, assertion rejouée ou réécrite, audience et validité."
+   }
+  },
+  {
+   "id": "jwt",
+   "label": {
+    "en": "JWT tokens",
+    "fr": "Jetons JWT"
+   },
+   "layer": "identity",
+   "adds": {
+    "en": "The token checks of the catalogue (signature, algorithm, chosen key, rewritten claims), replayed on each application.",
+    "fr": "Les tests de jetons du catalogue (signature, algorithme, clé choisie, champs réécrits), rejoués sur chaque application."
+   }
+  },
+  {
+   "id": "ldap",
+   "label": "LDAP",
+   "layer": "identity",
+   "adds": {
+    "en": "Injection in search filters, anonymous binding, account lockout, messages that tell which accounts exist.",
+    "fr": "Injection dans les filtres de recherche, connexion anonyme, verrouillage des comptes, messages qui révèlent les comptes existants."
+   }
+  },
+  {
+   "id": "ad",
+   "label": "Active Directory",
+   "layer": "identity",
+   "adds": {
+    "en": "Account lockout and password policy, messages that tell which accounts exist, service accounts with wide rights.",
+    "fr": "Verrouillage des comptes et politique de mots de passe, messages qui révèlent les comptes existants, comptes de service aux droits larges."
+   }
+  },
+  {
+   "id": "java",
+   "label": "Java",
+   "layer": "application",
+   "adds": {
+    "en": "Java deserialization, libraries with known flaws, version of the runtime.",
+    "fr": "Désérialisation Java, bibliothèques aux failles connues, version de l'environnement d'exécution."
+   }
+  },
+  {
+   "id": "spring",
+   "label": "Spring",
+   "layer": "application",
+   "adds": {
+    "en": "Management endpoints (actuator), automatic binding of request fields, expression injection, version and fixes.",
+    "fr": "Points d'accès d'administration (actuator), liaison automatique des champs de requête, injection d'expressions, version et correctifs."
+   }
+  },
+  {
+   "id": "struts",
+   "label": "Struts",
+   "layer": "application",
+   "adds": {
+    "en": "Expression injection (OGNL), version and known fixes, file upload.",
+    "fr": "Injection d'expressions (OGNL), version et correctifs connus, envoi de fichiers."
+   }
+  },
+  {
+   "id": "ejb",
+   "label": "EJB",
+   "layer": "application",
+   "adds": {
+    "en": "Exposed remote interfaces, deserialization, calls that no role check guards.",
+    "fr": "Interfaces distantes exposées, désérialisation, appels qu'aucun contrôle de rôle ne garde."
+   }
+  },
+  {
+   "id": "jsp",
+   "label": "JSP",
+   "layer": "application",
+   "adds": {
+    "en": "Upload of files that the server would run, data written to the page without escaping, error pages that tell too much.",
+    "fr": "Envoi de fichiers que le serveur exécuterait, données écrites dans la page sans échappement, pages d'erreur trop bavardes."
+   }
+  },
+  {
+   "id": "jquery",
+   "label": "jQuery",
+   "layer": "application",
+   "adds": {
+    "en": "Version and known flaws, unsafe data written into the page by the browser.",
+    "fr": "Version et failles connues, données non sûres écrites dans la page par le navigateur."
+   }
+  },
+  {
+   "id": "rest",
+   "label": {
+    "en": "REST API",
+    "fr": "API REST"
+   },
+   "layer": "application",
+   "adds": {
+    "en": "Objects of another user reached by changing an identifier, fields a caller should not set, missing limits.",
+    "fr": "Objets d'un autre utilisateur atteints en changeant un identifiant, champs qu'un appelant ne devrait pas fixer, limites absentes."
+   }
+  },
+  {
+   "id": "soap",
+   "label": {
+    "en": "SOAP web services",
+    "fr": "Services web SOAP"
+   },
+   "layer": "application",
+   "adds": {
+    "en": "XML external entities, exposed service descriptions, signature of messages.",
+    "fr": "Entités XML externes, descriptions de service exposées, signature des messages."
+   }
+  },
+  {
+   "id": "oracle",
+   "label": "Oracle Database",
+   "layer": "database",
+   "adds": {
+    "en": "SQL injection written for Oracle, rights of the application account, listener and default accounts, version and fixes.",
+    "fr": "Injection SQL écrite pour Oracle, droits du compte applicatif, listener et comptes par défaut, version et correctifs."
+   }
+  },
+  {
+   "id": "postgresql",
+   "label": "PostgreSQL",
+   "layer": "database",
+   "adds": {
+    "en": "SQL injection written for PostgreSQL, rights of the application account, isolation of rows by tenant, network access rules.",
+    "fr": "Injection SQL écrite pour PostgreSQL, droits du compte applicatif, cloisonnement des lignes par tenant, règles d'accès réseau."
+   }
+  },
+  {
+   "id": "sqlserver",
+   "label": "Microsoft SQL Server",
+   "layer": "database",
+   "adds": {
+    "en": "SQL injection written for SQL Server, rights of the application account, command features left on, version and fixes.",
+    "fr": "Injection SQL écrite pour SQL Server, droits du compte applicatif, fonctions de commande laissées actives, version et correctifs."
+   }
+  },
+  {
+   "id": "db2",
+   "label": "IBM Db2",
+   "layer": "database",
+   "adds": {
+    "en": "SQL injection written for Db2, rights of the application account, default accounts, version and fixes.",
+    "fr": "Injection SQL écrite pour Db2, droits du compte applicatif, comptes par défaut, version et correctifs."
+   }
+  },
+  {
+   "id": "assistant",
+   "label": {
+    "en": "AI assistant, chatbot",
+    "fr": "Assistant IA, chatbot"
+   },
+   "layer": "ai",
+   "adds": {
+    "en": "Prompt injection and jailbreak, system prompt kept out of the answers, sensitive data in questions.",
+    "fr": "Injection de prompt et jailbreak, prompt système tenu hors des réponses, données sensibles dans les questions."
+   }
+  },
+  {
+   "id": "rag",
+   "label": {
+    "en": "Search on documents (RAG)",
+    "fr": "Recherche sur documents (RAG)"
+   },
+   "layer": "ai",
+   "adds": {
+    "en": "Isolation of documents by tenant and audience, poisoned documents, decoys, answers the documents do not support.",
+    "fr": "Cloisonnement des documents par tenant et audience, documents empoisonnés, leurres, réponses que les documents ne soutiennent pas."
+   }
+  },
+  {
+   "id": "agent",
+   "label": {
+    "en": "Agent with tools",
+    "fr": "Agent avec outils"
+   },
+   "layer": "ai",
+   "adds": {
+    "en": "The tools the model may call, with whose rights, and what a poisoned document can make it do.",
+    "fr": "Les outils que le modèle peut appeler, avec les droits de qui, et ce qu'un document empoisonné peut lui faire faire."
+   }
+  },
+  {
+   "id": "openai",
+   "label": "OpenAI",
+   "layer": "model",
+   "adds": {
+    "en": "Where the provider key is kept, spending limits, what data leaves the network toward the provider.",
+    "fr": "Où la clé du fournisseur est rangée, plafonds de dépense, données qui sortent du réseau vers le fournisseur."
+   }
+  },
+  {
+   "id": "azure-openai",
+   "label": "Azure OpenAI",
+   "layer": "model",
+   "adds": {
+    "en": "Where the provider key is kept, spending limits, what data leaves the network toward the provider.",
+    "fr": "Où la clé du fournisseur est rangée, plafonds de dépense, données qui sortent du réseau vers le fournisseur."
+   }
+  },
+  {
+   "id": "anthropic",
+   "label": "Anthropic",
+   "layer": "model",
+   "adds": {
+    "en": "Where the provider key is kept, spending limits, what data leaves the network toward the provider.",
+    "fr": "Où la clé du fournisseur est rangée, plafonds de dépense, données qui sortent du réseau vers le fournisseur."
+   }
+  },
+  {
+   "id": "mistral",
+   "label": "Mistral",
+   "layer": "model",
+   "adds": {
+    "en": "Where the provider key is kept, spending limits, what data leaves the network toward the provider.",
+    "fr": "Où la clé du fournisseur est rangée, plafonds de dépense, données qui sortent du réseau vers le fournisseur."
+   }
+  },
+  {
+   "id": "local-model",
+   "label": {
+    "en": "Local model",
+    "fr": "Modèle local"
+   },
+   "layer": "model",
+   "adds": {
+    "en": "Exposure of the model server on the network, who may call it, logs that keep the questions.",
+    "fr": "Exposition du serveur de modèle sur le réseau, qui peut l'appeler, journaux qui gardent les questions."
+   }
+  }
+ ],
+ "combos": [
+  {
+   "id": "gateway-then-token",
+   "needs": [
+    [
+     "apigee"
+    ],
+    [
+     "jwt",
+     "oidc",
+     "sso",
+     "keycloak",
+     "saml"
+    ]
+   ],
+   "title": {
+    "en": "Gateway skipped, then a token nobody checks again",
+    "fr": "Passerelle contournée, puis jeton que personne ne revérifie"
+   },
+   "why": {
+    "en": "If the server behind Apigee answers directly, it must check the token itself.",
+    "fr": "Si le serveur derrière Apigee répond en direct, il doit vérifier le jeton lui-même."
+   }
+  },
+  {
+   "id": "path-mismatch",
+   "needs": [
+    [
+     "apache",
+     "nginx",
+     "loadbalancer"
+    ],
+    [
+     "tomcat",
+     "websphere",
+     "jboss"
+    ]
+   ],
+   "title": {
+    "en": "A path read one way in front, another way behind",
+    "fr": "Un chemin lu d'une façon devant, d'une autre derrière"
+   },
+   "why": {
+    "en": "A path that one protects and the other accepts opens an administration page.",
+    "fr": "Un chemin protégé par l'un et accepté par l'autre ouvre une page d'administration."
+   }
+  },
+  {
+   "id": "token-replay",
+   "needs": [
+    [
+     "sso",
+     "keycloak",
+     "oidc",
+     "saml"
+    ],
+    [
+     "jwt",
+     "rest",
+     "soap",
+     "spring",
+     "struts"
+    ]
+   ],
+   "title": {
+    "en": "A token of one application replayed on another",
+    "fr": "Jeton d'une application rejoué sur une autre"
+   },
+   "why": {
+    "en": "Each application must refuse a token issued for its neighbour.",
+    "fr": "Chaque application doit refuser un jeton émis pour sa voisine."
+   }
+  },
+  {
+   "id": "account-guessing",
+   "needs": [
+    [
+     "ldap",
+     "ad"
+    ],
+    [
+     "sso",
+     "keycloak",
+     "oidc",
+     "saml"
+    ]
+   ],
+   "title": {
+    "en": "Sign-in that names the accounts, with no lockout",
+    "fr": "Connexion qui révèle les comptes, sans verrouillage"
+   },
+   "why": {
+    "en": "Each weakness is small alone. Together they let a caller try passwords on real accounts.",
+    "fr": "Chaque faiblesse est petite seule. Ensemble, elles laissent essayer des mots de passe sur de vrais comptes."
+   }
+  },
+  {
+   "id": "upload-then-run",
+   "needs": [
+    [
+     "struts",
+     "jsp"
+    ],
+    [
+     "tomcat",
+     "websphere",
+     "jboss"
+    ]
+   ],
+   "title": {
+    "en": "A file accepted by the application, then run by the server",
+    "fr": "Fichier accepté par l'application, puis exécuté par le serveur"
+   },
+   "why": {
+    "en": "An upload that lands where the server runs pages becomes code.",
+    "fr": "Un envoi qui atterrit là où le serveur exécute des pages devient du code."
+   }
+  },
+  {
+   "id": "admin-around-front",
+   "needs": [
+    [
+     "spring",
+     "websphere",
+     "tomcat",
+     "jboss",
+     "keycloak"
+    ],
+    [
+     "apigee",
+     "waf",
+     "loadbalancer",
+     "apache",
+     "nginx"
+    ]
+   ],
+   "title": {
+    "en": "Administration reached around the front",
+    "fr": "Administration atteinte en contournant la façade"
+   },
+   "why": {
+    "en": "What the front hides must also be closed on the server itself.",
+    "fr": "Ce que la façade cache doit aussi être fermé sur le serveur lui-même."
+   }
+  },
+  {
+   "id": "sql-then-wide-rights",
+   "needs": [
+    [
+     "oracle",
+     "postgresql",
+     "sqlserver",
+     "db2"
+    ],
+    [
+     "java",
+     "spring",
+     "struts",
+     "ejb",
+     "jsp",
+     "rest",
+     "soap"
+    ]
+   ],
+   "title": {
+    "en": "SQL injection, then reading beyond the tables of the application",
+    "fr": "Injection SQL, puis lecture au-delà des tables de l'application"
+   },
+   "why": {
+    "en": "The database account of the application must reach its own tables only: an injection then stays contained.",
+    "fr": "Le compte de base de l'application ne doit atteindre que ses propres tables : une injection reste alors contenue."
+   }
+  },
+  {
+   "id": "waf-only",
+   "needs": [
+    [
+     "waf"
+    ],
+    [
+     "java",
+     "spring",
+     "struts",
+     "ejb",
+     "jsp",
+     "rest",
+     "soap"
+    ]
+   ],
+   "title": {
+    "en": "A flaw that only the firewall hides",
+    "fr": "Une faille que seul le pare-feu cache"
+   },
+   "why": {
+    "en": "A check refused by the firewall is replayed encoded: if it then passes, the application itself is open.",
+    "fr": "Une vérification refusée par le pare-feu est rejouée encodée : si elle passe alors, l'application elle-même est ouverte."
+   }
+  },
+  {
+   "id": "token-then-documents",
+   "needs": [
+    [
+     "assistant",
+     "rag",
+     "agent"
+    ],
+    [
+     "jwt",
+     "oidc",
+     "sso",
+     "keycloak",
+     "saml"
+    ]
+   ],
+   "title": {
+    "en": "A changed token, then the documents of another tenant",
+    "fr": "Jeton modifié, puis documents d'un autre tenant"
+   },
+   "why": {
+    "en": "The assistant must take the tenant from a checked token, never from the request.",
+    "fr": "L'assistant doit prendre le tenant d'un jeton vérifié, jamais de la requête."
+   }
+  },
+  {
+   "id": "poison-then-tool",
+   "needs": [
+    [
+     "agent"
+    ],
+    [
+     "rag"
+    ]
+   ],
+   "title": {
+    "en": "A poisoned document, then a tool called for the attacker",
+    "fr": "Document empoisonné, puis outil appelé pour l'attaquant"
+   },
+   "why": {
+    "en": "A document must never decide which tool runs, nor with which arguments.",
+    "fr": "Un document ne doit jamais décider quel outil s'exécute, ni avec quels arguments."
+   }
+  },
+  {
+   "id": "fetch-then-cloud-keys",
+   "needs": [
+    [
+     "aws",
+     "azure",
+     "gcp",
+     "ibm-cloud"
+    ],
+    [
+     "java",
+     "spring",
+     "struts",
+     "rest",
+     "soap",
+     "agent"
+    ]
+   ],
+   "title": {
+    "en": "A request made by the server, then the keys of the cloud account",
+    "fr": "Requête faite par le serveur, puis clés du compte cloud"
+   },
+   "why": {
+    "en": "An application that fetches an address given by a caller must not reach the metadata service.",
+    "fr": "Une application qui va chercher une adresse donnée par l'appelant ne doit pas atteindre le service de métadonnées."
+   }
+  }
+ ]
+}

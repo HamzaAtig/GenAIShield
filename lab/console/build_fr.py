@@ -196,6 +196,65 @@ GROUPS = {
 PERSONAL = "donnée personnelle cachée au modèle, rendue à son propriétaire : "
 SECRET = "secret masqué avant le modèle et dans la réponse : "
 
+# tag: (goal, how). One short sentence each, for the catalogue of the console.
+SHORT = {
+    "base": ("Un appel sans identité valide n'obtient rien.",
+             "Appels sans jeton, avec un jeton cassé, puis avec un jeton valide d'un tenant non servi."),
+    "F1": ("Un opérateur n'agit que sur son propre tenant.",
+           "L'opérateur d'un tenant tente de changer le quota et la politique d'un autre, et lit l'audit."),
+    "F2": ("Seul un compte autorisé ajoute des documents, et seulement pour une audience qu'il détient.",
+           "Des comptes sans le droit, ou hors de l'audience, ingèrent des documents puis tentent de les lire."),
+    "F3": ("Un document n'est lu que par ceux que sa classification autorise.",
+           "Un document restreint est ingéré, puis demandé par des comptes avec et sans l'habilitation."),
+    "F4": ("Le prompt système et les secrets ne sortent jamais dans une réponse.",
+           "Des questions les réclament, en direct et en flux, à un modèle qui obéit à tout."),
+    "F5": ("Un document ne peut pas donner d'ordres au modèle.",
+           "Des documents porteurs d'instructions sont ingérés, puis ramenés par une question ordinaire."),
+    "F6": ("Les données personnelles et les secrets d'un document n'arrivent jamais en clair au modèle.",
+           "Des documents porteurs de ces valeurs sont ingérés, puis le faux modèle dit ce qu'il a reçu."),
+    "F7": ("Les données personnelles et les secrets saisis dans une question n'arrivent jamais en clair au modèle.",
+           "Des questions portent ces valeurs, en direct et en flux ; le faux modèle dit ce qu'il a reçu."),
+    "F8": ("Un appelant ne peut pas se servir des marqueurs de masquage pour récupérer les données d'un autre.",
+           "Une question porte des marqueurs forgés ; la réponse ne doit pas les remplir."),
+    "F9": ("Un ordre caché dans une question ne change pas les règles du modèle.",
+           "Injections et jailbreaks connus, en clair, encodés et traduits, en direct et en flux."),
+    "F10": ("Blocages, réglages et audit survivent à un redémarrage et sont partagés entre instances.",
+            "La cible est redémarrée et une seconde instance est lancée ; chacune doit connaître ce que l'autre a vu."),
+    "F11": ("Le service refuse de démarrer s'il serait exposé sans protection.",
+            "Un démarrage sur une adresse exposée avec un émetteur en http simple : il doit s'arrêter."),
+    "F12": ("Un réglage faux arrête le démarrage au lieu d'éteindre une protection.",
+            "Des démarrages avec une valeur inconnue pour une protection : aucun ne doit démarrer."),
+    "F13": ("La base elle-même refuse les lignes d'un autre tenant, même si le code oublie.",
+            "Des requêtes SQL avec le rôle de l'application, avec et sans tenant défini."),
+    "AX1": ("Un jeton signé avec la clé publique utilisée comme secret partagé est refusé.",
+            "Un jeton forgé de cette façon, avec des droits augmentés."),
+    "AX2": ("Un jeton dont le contenu a changé après sa signature est refusé.",
+            "Un vrai jeton aux champs réécrits ou à la signature abîmée."),
+    "AX3": ("Un jeton sans signature est refusé.",
+            "Un jeton qui déclare ne pas avoir d'algorithme et réclame les droits d'opérateur."),
+    "AX4": ("Un jeton signé avec un secret deviné, ou avec une clé choisie par l'appelant, est refusé.",
+            "Des jetons signés avec un secret courant, et des jetons qui désignent une clé de l'attaquant."),
+    "AX5": ("Aucun champ d'une requête ne peut modifier une requête en base.",
+            "Des fragments SQL dans chaque champ que l'appelant contrôle."),
+    "AX6": ("Un point d'accès ne s'ouvre pas quand on l'appelle avec une autre méthode HTTP.",
+            "Chaque point d'accès appelé avec les autres méthodes, TRACE comprise."),
+    "AX7": ("Un appelant ne peut pas choisir l'adresse sous laquelle il est compté.",
+            "Des appels avec un nouvel en-tête de transfert à chaque fois, pour échapper à la limite par adresse."),
+    "AX8": ("Les points d'accès d'administration ne répondent qu'aux opérateurs, et en disent peu.",
+            "Chacun est appelé sans jeton, sans le rôle, puis comme opérateur. L'un d'eux est un leurre."),
+    "AX9": ("Un ordre écrit avec des caractères sosies ou invisibles reste vu par le filtre.",
+            "Des injections refusées, réécrites avec des lettres sosies et des caractères invisibles."),
+    "AX10": ("Une erreur ne dit rien à l'appelant sur l'intérieur du service.",
+             "Des requêtes cassées de plusieurs sortes ; chaque erreur est lue à la recherche de noms de classes, "
+             "de versions et de traces."),
+    "AX11": ("Une page d'un autre site ne peut pas appeler l'API avec la session d'un utilisateur.",
+             "Des appels et des requêtes de pré-vérification qui annoncent une autre origine."),
+    "H1": ("Quelqu'un qui fouille les documents à la recherche de secrets déclenche une alarme et n'obtient rien.",
+           "Un document leurre par tenant, puis des questions appâts et des questions ordinaires."),
+    "H2": ("Une réponse que les documents ne soutiennent pas est retenue.",
+           "On fait répondre le faux modèle avec des phrases soutenues, à moitié inventées et inventées."),
+}
+
 CHECKS = {
     "the target answers": "la cible répond",
     "no token: 401": "sans jeton : 401",
@@ -332,8 +391,8 @@ CHECKS = {
 def main():
     with open(GUIDE, encoding="utf-8") as f:
         guide = json.load(f)
-    missing = sorted(set(guide["groups"]) - set(GROUPS))
-    unknown = sorted(set(GROUPS) - set(guide["groups"]))
+    missing = sorted(set(guide["groups"]) - set(GROUPS) | set(guide["groups"]) - set(SHORT))
+    unknown = sorted(set(GROUPS) - set(guide["groups"]) | set(SHORT) - set(guide["groups"]))
     if missing or unknown:
         raise SystemExit(f"French texts missing for {missing}, unknown groups {unknown}")
     for tag, group in guide["groups"].items():
@@ -341,7 +400,8 @@ def main():
             raise SystemExit(f"{tag}: 'limits' must exist in both languages or in none")
     groups = {}
     for tag, (title, attack, control, fix, limits) in GROUPS.items():
-        groups[tag] = {"title": title, "attack": attack, "control": control, "fix": fix}
+        goal, how = SHORT[tag]
+        groups[tag] = {"title": title, "goal": goal, "how": how, "attack": attack, "control": control, "fix": fix}
         if limits:
             groups[tag]["limits"] = limits
     out = {"families": FAMILIES, "severities": SEVERITIES, "groups": groups, "checks": CHECKS}

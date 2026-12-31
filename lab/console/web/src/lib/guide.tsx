@@ -8,7 +8,8 @@ import type { GuideGroup, Guides, Lang, Limit, Severity, Verdict } from "./types
 export interface Guide {
   ready: boolean;
   failed: boolean;
-  group: (tag: string) => GuideGroup & { family: string; severity: Severity; read: string[] };
+  group: (tag: string) => GuideGroup & { goal: string; how: string; family: string; severity: Severity; read: string[] };
+  tags: string[];
   check: (name: string) => string;
   family: (key: string) => string;
   families: string[];
@@ -27,6 +28,8 @@ export function buildGuide(guides: Guides | null, lang: Lang, failed = false): G
     const text = local?.groups[tag] ?? base;
     return {
       title: text?.title ?? base?.title ?? tag,
+      goal: text?.goal ?? base?.goal ?? "",
+      how: text?.how ?? base?.how ?? "",
       attack: text?.attack ?? base?.attack ?? "",
       control: text?.control ?? base?.control ?? "",
       fix: text?.fix ?? base?.fix ?? "",
@@ -41,6 +44,7 @@ export function buildGuide(guides: Guides | null, lang: Lang, failed = false): G
     ready: Boolean(guides),
     failed,
     group,
+    tags,
     check: (name) => (lang === "en" ? name : local?.checks?.[name] ?? name),
     family: (key) => local?.families[key] ?? en?.families[key] ?? key,
     families: Object.keys(en?.families ?? {}),

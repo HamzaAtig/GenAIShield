@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Play, Square } from "lucide-react";
 import { usePrefs } from "../lib/prefs";
 import { ApiError, get, post } from "../lib/api";
@@ -7,6 +7,9 @@ import { duration } from "../lib/format";
 import type { MessageKey } from "../lib/messages";
 import type { Tone } from "../lib/posture";
 import type { LaunchState, StepState } from "../lib/types";
+import { MODES, modeOf } from "../lib/modes";
+import ModeDraft from "./ModeDraft";
+import { ModeBadge } from "./Modes";
 import { Button, Failed, Loading, Mark, Notice, PageHeader, Panel, VersionText, type MarkKind } from "../components/ui";
 
 const STEP_LOOK: Record<StepState, { kind: MarkKind; tone: Tone }> = {
@@ -28,6 +31,8 @@ export default function Launch({ onState }: { onState: (running: boolean) => voi
   const [agreed, setAgreed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const mode = modeOf(params.get("mode"));
 
   const read = () => get<LaunchState>("/api/launch")
     .then((value) => { setState(value); setBroken(false); onState(value.run.state === "running"); })
@@ -71,11 +76,32 @@ export default function Launch({ onState }: { onState: (running: boolean) => voi
 
   return (
     <>
-      <PageHeader title={t("launch.title")} subtitle={t("launch.subtitle")} />
+      <PageHeader title={t("launch.title")} subtitle={t(`mode.${mode.id}.goal` as MessageKey)} />
 
+      <div className="mb-4">
+        <div className="mb-1.5 text-xs text-lab-muted">{t("draft.mode")}</div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2" role="tablist">
+          {MODES.map((item) => (
+            <button key={item.id} type="button" role="tab" aria-selected={mode.id === item.id}
+                    onClick={() => setParams(item.id === "battery" ? {} : { mode: item.id }, { replace: true })}
+                    className={`text-left px-3 py-2 border rounded-md ${mode.id === item.id
+                      ? "border-lab-ink bg-lab-surface" : "border-lab-border bg-transparent hover:bg-lab-surface"}`}>
+              <div className={`mb-1 font-medium ${mode.id === item.id ? "text-lab-ink" : "text-lab-ink2"}`}>{t(`mode.${item.id}.title` as MessageKey)}</div>
+              <ModeBadge mode={item} />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {!mode.available ? <ModeDraft mode={mode} /> : <>
+      <p className="mb-3 text-lab-muted max-w-3xl">{t("launch.subtitle")}</p>
       <div className="grid lg:grid-cols-2 gap-4">
         <Panel title={t("launch.what")}>
           <div className="space-y-3">
+            <div>
+              <div className="text-xs text-lab-muted mb-0.5">{t("draft.target")}</div>
+              <span className="text-lab-ink">{t("targets.lab")}</span><span className="text-lab-muted"> · {t("targets.fixed")}</span>
+            </div>
             <div>
               <div className="text-xs text-lab-muted mb-0.5">{t("common.version")}</div>
               <VersionText version={lab.version} />
@@ -130,6 +156,7 @@ export default function Launch({ onState }: { onState: (running: boolean) => voi
           <pre className="px-4 pb-4 text-xs font-mono text-lab-ink2 whitespace-pre-wrap break-words max-h-80 overflow-y-auto">{run.log.join("\n")}</pre>
         </details>
       )}
+      </>}
     </>
   );
 }

@@ -9,7 +9,7 @@
 #   attack    start ARTEX and open its panel on http://localhost:8787
 #   probes    run the fixed battery of checks against the target, verdicts in lab/results/
 #   run       the whole cycle in one command: new campaign from the last commit, battery, machine off
-#   console   open the web console on this Mac: start a run, read the results and their history
+#   console   open the web console on this Mac: start a run, read the results and their history (--demo: invented data)
 #   report    write the measures in lab/results/
 #   stop      turn the machine off
 #   reset     delete the campaign: machine, key and traces. The prepared machine stays
