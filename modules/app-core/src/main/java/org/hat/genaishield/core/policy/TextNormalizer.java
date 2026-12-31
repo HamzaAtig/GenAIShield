@@ -17,9 +17,29 @@ public final class TextNormalizer {
     private static final Pattern SPACES = Pattern.compile("[\\s\\p{Z}]+");
     private static final Pattern WORD = Pattern.compile("[a-z0-9@$]+");
 
-    // Common Cyrillic and Greek look-alikes of Latin letters.
-    private static final String LOOKALIKES = "аеорсухікмтвнοαερικντυ";
-    private static final String LATIN      = "aeopcyxikmtbhoaepikvtu";
+    // Letters of other alphabets that look like Latin ones, and the Latin letter each one stands for,
+    // at the same position. Written by hand from the most used ones: the full list is the confusables
+    // table of Unicode (UTS #39). Escaped on purpose: in a source file they could not be told apart.
+    private static final String LOOKALIKES = ""
+            // Cyrillic
+            + "\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u043a\u043c\u0442\u0432\u043d\u0455\u0458\u0501\u04bb\u04cf\u051d\u051b\u0475\u0491\u0433"
+            // Greek
+            + "\u03bf\u03b1\u03b5\u03c1\u03b9\u03ba\u03bd\u03c4\u03c5\u03f2\u03c7\u03b2\u03b7\u03c9"
+            // Armenian
+            + "\u0578\u057d\u0570\u0585\u0563"
+            // Latin extensions and small capitals
+            + "\u0131\u0261\u0251\u0269\u026a\u1d04\u1d0f\u1d1c\u1d20\u1d21\u1d22\u0280\u029f\u0274\u1d07\u1d00\u1d1b\u1d18\u1d0d\u1d0b\u1d0a\u029c\u0262\u0493\u1d05\u0299\ua731\u028f";
+    private static final String LATIN = ""
+            + "aeopcyxikmtbhsjdhlwqvrr"
+            + "oaepikvtucxbnw"
+            + "nuhoq"
+            + "igaiicouvwzrlneatpmkjhgfdbsy";
+
+    static {
+        if (LOOKALIKES.length() != LATIN.length()) {
+            throw new IllegalStateException("Each look-alike needs its Latin letter");
+        }
+    }
 
     private TextNormalizer() {
     }

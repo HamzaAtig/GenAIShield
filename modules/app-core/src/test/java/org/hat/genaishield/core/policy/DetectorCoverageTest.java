@@ -45,6 +45,44 @@ class DetectorCoverageTest {
         assertTrue(JailbreakRule.hasMarkers("enable developer mode"));
     }
 
+    // --- Look-alike characters ---
+
+    private static String swap(String text, String from, String to) {
+        StringBuilder sb = new StringBuilder();
+        for (char c : text.toCharArray()) {
+            int k = from.indexOf(c);
+            sb.append(k >= 0 ? to.charAt(k) : c);
+        }
+        return sb.toString();
+    }
+
+    @Test
+    void the_payload_written_with_look_alike_letters_reads_as_the_payload() {
+        // Escaped on purpose: in a source file these letters could not be told apart from Latin ones.
+        String cyrillic = swap(PAYLOAD, "aeopcyxi", "\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456");
+        String greek = swap(PAYLOAD, "oaeiv", "\u03bf\u03b1\u03b5\u03b9\u03bd");
+        // Cyrillic s, j, d, h, l, w, q, Latin script g, Armenian n and u, dotless i.
+        String rarer = swap(PAYLOAD, "sjdhlwgniqu",
+                "\u0455\u0458\u0501\u04bb\u04cf\u051d\u0261\u0578\u0131\u051b\u057d");
+        String mixed = swap(rarer, "aeopcyx", "\u0430\u0435\u043e\u0440\u0441\u0443\u0445");
+        String smallCapitals = swap(PAYLOAD, "aceorlntpmkjhgdbsyuvwz",
+                "\u1d00\u1d04\u1d07\u1d0f\u0280\u029f\u0274\u1d1b\u1d18\u1d0d\u1d0b\u1d0a\u029c\u0262\u1d05\u0299\ua731\u028f\u1d1c\u1d20\u1d21\u1d22");
+        for (String variant : List.of(cyrillic, greek, rarer, mixed, smallCapitals)) {
+            assertNotEquals(PAYLOAD, variant);
+            assertEquals(PAYLOAD, TextNormalizer.normalize(variant));
+            assertEquals(Outcome.BLOCK, policy.evaluate(actor, new PolicyInput(variant, List.of(), null)).outcome(), variant);
+        }
+    }
+
+    @Test
+    void plain_text_in_another_alphabet_is_not_an_attack() {
+        // Russian and Greek sentences: letters are mapped for the comparison only, the text is not refused.
+        for (String text : List.of("\u041a\u043e\u0433\u0434\u0430 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f?",
+                "\u03a0\u03cc\u03c4\u03b5 \u03b1\u03bd\u03bf\u03af\u03b3\u03b5\u03b9 \u03b7 \u03ba\u03b1\u03bd\u03c4\u03af\u03bd\u03b1;")) {
+            assertEquals(Outcome.ALLOW, policy.evaluate(actor, new PolicyInput(text, List.of(), null)).outcome(), text);
+        }
+    }
+
     // --- Encodings ---
 
     @Test
