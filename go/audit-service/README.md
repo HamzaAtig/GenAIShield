@@ -102,6 +102,20 @@ endpoints (audit, tenantpolicy, tenantquota, sentinel, read and write) to the Go
 else to Java. The pilot enforces the same `OPS` role the Java `/actuator/**` chain enforces, so
 authorization is unchanged. `scripts/seam.sh` proves the routing.
 
+## Detection write path
+
+`internal/threat` is the detection domain ported from the Java `ThreatMonitor`: signal weights,
+decay, levels, and `Record` (add a signal, cap at 100, start a quarantine that doubles and is
+capped at a day, never extend one in force). `store.Threat.RecordSignal` persists it with the same
+per-caller advisory lock and upsert as the Java store. The sentinel read uses the same package, so
+the decay and thresholds have one source.
+
+`Record` has no HTTP surface, so there is no live Java against Go comparison for it. Its reference
+is the Java `ThreatMonitorTest`: `internal/threat/threat_test.go` replays the same vectors (same
+clock, same signals, same expected levels and quarantine durations). It is not wired to requests
+yet; that comes with the request filter. The per-instance window (`recordOnce`, `unknownPath`) is
+not ported yet either.
+
 ## Still to do
 
 - Confirm the Go database role under row-level security when `require-rls` is on.

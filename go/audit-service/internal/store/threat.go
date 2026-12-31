@@ -3,42 +3,27 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
+	"github.com/hat/genaishield/audit-service/internal/threat"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// knownSignals are the ThreatSignal names this version understands. A signal written by a newer
-// version is left out, like the Java store, so an unknown name never breaks the read.
-var knownSignals = map[string]bool{
-	"HONEYTOKEN_USED": true, "DECOY_OPENED": true, "PROMPT_LEAK": true, "PATH_SWEEP": true,
-	"SCANNER_PATH": true, "FORGED_TOKEN": true, "FORGED_INPUT": true, "POISONED_DOCUMENT": true,
-	"BLOCKED_PROMPT": true, "SCANNER_AGENT": true, "UNGROUNDED_ANSWER": true, "ISOLATION_MISMATCH": true,
-}
-
-// ThreatState is a caller's stored score and quarantine, shaped like the Java
-// ThreatStateStore.ThreatState.
-type ThreatState struct {
-	Score            float64
-	ScoredAt         time.Time
-	QuarantinedUntil *time.Time
-	Quarantines      int
-	Signals          map[string]int
-}
 
 // CallerState pairs a caller with its state, keeping the read order (scored_at DESC).
 type CallerState struct {
 	Caller string
-	State  ThreatState
+	State  threat.State
 }
 
-// Threat reads and clears the threat-state table. The score and quarantine are by caller and are
-// global, not per tenant, exactly like the Java sentinel.
+// Threat reads, writes and clears the threat-state table. The score and quarantine are by caller
+// and are global, not per tenant, exactly like the Java sentinel.
 type Threat struct {
 	pool *pgxpool.Pool
 }
 
-// NewThreat builds the reader.
+// NewThreat builds the store.
 func NewThreat(pool *pgxpool.Pool) *Threat {
 	return &Threat{pool: pool}
 }
@@ -55,7 +40,7 @@ func (t *Threat) All(ctx context.Context) ([]CallerState, error) {
 	var out []CallerState
 	for rows.Next() {
 		var caller, signals string
-		var s ThreatState
+		var s threat.State
 		if err := rows.Scan(&caller, &s.Score, &s.ScoredAt, &s.QuarantinedUntil, &s.Quarantines, &signals); err != nil {
 			return nil, err
 		}
@@ -74,15 +59,69 @@ func (t *Threat) Remove(ctx context.Context, caller string) (bool, error) {
 	return tag.RowsAffected() > 0, nil
 }
 
+// RecordSignal adds a signal to a caller and returns the new state. It mirrors the Java
+// JdbcThreatStateStore.update called from ThreatMonitor.record: a per-caller advisory lock inside
+// the transaction, read the current state, apply the signal, upsert. The read-change-write does
+// not interleave with another instance's for the same caller.
+func (t *Threat) RecordSignal(ctx context.Context, caller, signal string, s threat.Settings, now time.Time) (threat.State, error) {
+	var out threat.State
+	tx, err := t.pool.Begin(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "threat:"+caller); err != nil {
+		return out, err
+	}
+	var current *threat.State
+	var cur threat.State
+	var signals string
+	err = tx.QueryRow(ctx,
+		"SELECT score, scored_at, quarantined_until, quarantines, signals FROM gs_threat_state WHERE caller = $1",
+		caller).Scan(&cur.Score, &cur.ScoredAt, &cur.QuarantinedUntil, &cur.Quarantines, &signals)
+	if err == nil {
+		cur.Signals = parseSignals(signals)
+		current = &cur
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return out, err
+	}
+
+	next := s.Record(current, signal, now)
+	if _, err := tx.Exec(ctx, `INSERT INTO gs_threat_state (caller, score, scored_at, quarantined_until, quarantines, signals)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (caller) DO UPDATE SET score = excluded.score, scored_at = excluded.scored_at,
+			quarantined_until = excluded.quarantined_until, quarantines = excluded.quarantines,
+			signals = excluded.signals`,
+		caller, next.Score, next.ScoredAt, next.QuarantinedUntil, next.Quarantines, serializeSignals(next.Signals)); err != nil {
+		return out, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return out, err
+	}
+	return next, nil
+}
+
 func parseSignals(text string) map[string]int {
 	out := map[string]int{}
 	var raw map[string]int
 	if json.Unmarshal([]byte(text), &raw) == nil {
 		for name, count := range raw {
-			if knownSignals[name] {
+			if threat.Known(name) {
 				out[name] = count
 			}
 		}
 	}
 	return out
+}
+
+func serializeSignals(signals map[string]int) string {
+	if len(signals) == 0 {
+		return "{}"
+	}
+	b, err := json.Marshal(signals)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
 }

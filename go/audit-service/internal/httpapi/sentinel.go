@@ -2,20 +2,16 @@ package httpapi
 
 import (
 	"context"
-	"math"
 	"net/http"
 	"sort"
 	"time"
 
 	"github.com/hat/genaishield/audit-service/internal/store"
+	"github.com/hat/genaishield/audit-service/internal/threat"
 )
 
-// Threat-monitor settings, fixed in Java ThreatMonitor.Settings.defaults(). Only the two the read
-// path uses are kept here: the watch threshold and the score half-life.
-const (
-	threatWatchScore = 30
-	threatHalfLife   = 10 * time.Minute
-)
+// settings are the detection thresholds, shared with the write path.
+var settings = threat.Defaults()
 
 // ThreatReader is the read port the suspects handler needs.
 type ThreatReader interface {
@@ -56,9 +52,9 @@ func (h *Sentinel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	suspects := []assessment{}
 	for _, cs := range states {
-		a := assess(cs.Caller, cs.State, now)
+		a := settings.Assess(cs.Caller, cs.State, now)
 		if a.Score > 0 || a.Level == "QUARANTINE" {
-			suspects = append(suspects, a)
+			suspects = append(suspects, toJSON(a))
 		}
 	}
 	// Highest score first; ties keep the read order (scored_at DESC), like Java's stable sort.
@@ -66,38 +62,17 @@ func (h *Sentinel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"suspects": suspects})
 }
 
-func assess(caller string, s store.ThreatState, now time.Time) assessment {
-	score := int(math.Floor(decayed(s.Score, s.ScoredAt, now) + 0.5))
-	quarantined := s.QuarantinedUntil != nil && now.Before(*s.QuarantinedUntil)
-	level := "NORMAL"
-	if quarantined {
-		level = "QUARANTINE"
-	} else if score >= threatWatchScore {
-		level = "WATCH"
-	}
+func toJSON(a threat.Assessment) assessment {
 	var until *string
-	if quarantined {
-		str := FormatInstant(*s.QuarantinedUntil)
+	if a.QuarantinedUntil != nil {
+		str := FormatInstant(*a.QuarantinedUntil)
 		until = &str
 	}
-	signals := s.Signals
+	signals := a.Signals
 	if signals == nil {
 		signals = map[string]int{}
 	}
-	return assessment{Caller: caller, Score: score, Level: level, QuarantinedUntil: until, Signals: signals}
-}
-
-// decayed is the score at now, halving every half-life since it was scored. Matches Java
-// ThreatMonitor.decayed, millisecond for millisecond.
-func decayed(score float64, scoredAt, now time.Time) float64 {
-	if scoredAt.IsZero() {
-		return 0
-	}
-	halfLives := float64(now.Sub(scoredAt).Milliseconds()) / float64(threatHalfLife.Milliseconds())
-	if halfLives < 0 {
-		halfLives = 0
-	}
-	return score * math.Pow(0.5, halfLives)
+	return assessment{Caller: a.Caller, Score: a.Score, Level: a.Level, QuarantinedUntil: until, Signals: signals}
 }
 
 // SentinelRelease serves POST /actuator/sentinel/{caller}: clears a caller's score and quarantine.

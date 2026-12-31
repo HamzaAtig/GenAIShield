@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hat/genaishield/audit-service/internal/store"
+	"github.com/hat/genaishield/audit-service/internal/threat"
 )
 
 type fakeThreat struct {
@@ -24,23 +25,23 @@ func TestAssessDecayAndLevel(t *testing.T) {
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 
 	// Fresh score, no decay: stays, and 50 >= 30 is WATCH.
-	a := assess("c", store.ThreatState{Score: 50, ScoredAt: now}, now)
+	a := settings.Assess("c", threat.State{Score: 50, ScoredAt: now}, now)
 	if a.Score != 50 || a.Level != "WATCH" || a.QuarantinedUntil != nil {
 		t.Errorf("fresh wrong: %+v", a)
 	}
 	// One half-life old: halves to 40.
-	a = assess("c", store.ThreatState{Score: 80, ScoredAt: now.Add(-10 * time.Minute)}, now)
+	a = settings.Assess("c", threat.State{Score: 80, ScoredAt: now.Add(-10 * time.Minute)}, now)
 	if a.Score != 40 {
 		t.Errorf("decay wrong: %d", a.Score)
 	}
 	// Below the watch threshold: NORMAL.
-	a = assess("c", store.ThreatState{Score: 10, ScoredAt: now}, now)
+	a = settings.Assess("c", threat.State{Score: 10, ScoredAt: now}, now)
 	if a.Level != "NORMAL" {
 		t.Errorf("want NORMAL, got %s", a.Level)
 	}
 	// Quarantined: level is QUARANTINE whatever the score, and the time is reported.
 	until := now.Add(time.Hour)
-	a = assess("c", store.ThreatState{Score: 5, ScoredAt: now, QuarantinedUntil: &until}, now)
+	a = settings.Assess("c", threat.State{Score: 5, ScoredAt: now, QuarantinedUntil: &until}, now)
 	if a.Level != "QUARANTINE" || a.QuarantinedUntil == nil {
 		t.Errorf("quarantine wrong: %+v", a)
 	}
@@ -50,10 +51,10 @@ func TestSentinelSuspectsFilterAndSort(t *testing.T) {
 	now := time.Now()
 	until := now.Add(time.Hour)
 	reader := &fakeThreat{states: []store.CallerState{
-		{Caller: "a", State: store.ThreatState{Score: 50, ScoredAt: now}},                          // WATCH, kept
-		{Caller: "b", State: store.ThreatState{Score: 0, ScoredAt: now.Add(-48 * time.Hour)}},      // NORMAL score 0, dropped
-		{Caller: "c", State: store.ThreatState{Score: 0, ScoredAt: now, QuarantinedUntil: &until}}, // QUARANTINE, kept
-		{Caller: "d", State: store.ThreatState{Score: 70, ScoredAt: now}},                          // WATCH, kept
+		{Caller: "a", State: threat.State{Score: 50, ScoredAt: now}},                          // WATCH, kept
+		{Caller: "b", State: threat.State{Score: 0, ScoredAt: now.Add(-48 * time.Hour)}},      // NORMAL score 0, dropped
+		{Caller: "c", State: threat.State{Score: 0, ScoredAt: now, QuarantinedUntil: &until}}, // QUARANTINE, kept
+		{Caller: "d", State: threat.State{Score: 70, ScoredAt: now}},                          // WATCH, kept
 	}}
 	rec := httptest.NewRecorder()
 	NewSentinel(reader).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/actuator/sentinel", nil))
