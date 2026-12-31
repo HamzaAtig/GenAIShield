@@ -173,8 +173,9 @@ probe() {
   [[ -n "$body" ]] && args+=(-H "Content-Type: application/json" -d "$body")
   # Each service starts from the same tenant state, so a write probe does not depend on which
   # service answered first.
-  reseed_tenants; curl "${args[@]}" -D "$n.jh" -o "$n.jb" "http://localhost:8080$path" || true
-  reseed_tenants; curl "${args[@]}" -D "$n.gh" -o "$n.gb" "http://localhost:8090$path" || true
+  # KEEP_TENANTS=1 leaves the tenant tables as the caller set them.
+  [[ -n "${KEEP_TENANTS-}" ]] || reseed_tenants; curl "${args[@]}" -D "$n.jh" -o "$n.jb" "http://localhost:8080$path" || true
+  [[ -n "${KEEP_TENANTS-}" ]] || reseed_tenants; curl "${args[@]}" -D "$n.gh" -o "$n.gb" "http://localhost:8090$path" || true
   python3 - "$label" "$n" <<'PY2'
 import json, sys
 label, n = sys.argv[1], sys.argv[2]
@@ -282,6 +283,63 @@ probe "no token, unknown path"           GET  "/actuator/nothing" - || fail=1
 probe "plain user, served route"         GET  "/actuator/audit" "$USER_TOKEN" || fail=1
 probe "plain user, write"                POST "/actuator/tenantquota/tenant-a" "$USER_TOKEN" '{"requestsPerMinute":1}' || fail=1
 probe "client bug, Bearer undefined"     GET  "/actuator/audit" "undefined" || fail=1
+
+# The limits on the API: tenant quota, rate by account, rate by address. One path, asked many
+# times: the sentinel counts distinct paths, so this is not a sweep.
+set_quota() { # requests tokens ; the quota of tenant-a, read by both services at the next request
+  docker exec -i gshield-parity-pg psql -q -U genaishield -d genaishield >/dev/null <<SQL
+INSERT INTO gs_tenant_quota (tenant_id, requests_per_minute, tokens_per_minute) VALUES ('tenant-a',$1,$2)
+  ON CONFLICT (tenant_id) DO UPDATE SET requests_per_minute = $1, tokens_per_minute = $2;
+SQL
+}
+burst() { # port token-or-dash count [body] ; the statuses of count calls, as "404x5 429x1"
+  local port="$1" token="$2" count="$3" body="${4-}" args=(-sS -o /dev/null -w '%{http_code}\n')
+  [[ "$token" != "-" ]] && args+=(-H "Authorization: Bearer $token")
+  [[ -n "$body" ]] && args+=(-X POST -H "Content-Type: text/plain" -d "$body")
+  curl "${args[@]}" "http://localhost:$port/api/v1/parity?n=[1-$count]" | uniq -c | awk '{printf "%s%sx%s", (NR>1?" ":""), $2, $1}'
+}
+expect_burst() { # label got want
+  if [[ "$2" == "$3" ]]; then echo "OK   $1 -> $2"; else echo "FAIL $1: got '$2', want '$3'"; return 1; fi
+}
+
+# The tenant quota is counted by wall-clock minute, in the table both services share. Start early
+# enough in a minute for the block to end inside it. Each service also gives an address its
+# allowance back one minute after its first call: every call to the API comes after this wait,
+# and both services are sent the same number of calls.
+while (( 10#$(date +%S) > 40 )); do sleep 1; done
+probe "valid token, unknown API path"    GET  "/api/v1/parity" "$TOKEN" || fail=1
+set_quota 5 100000000
+used="$(docker exec gshield-parity-pg psql -tA -U genaishield -d genaishield -c \
+  "SELECT coalesce(max(requests),0) FROM gs_quota_window WHERE tenant_id='tenant-a' AND minute=floor(extract(epoch from now())/60)")"
+left=$(( 5 - used ))
+(( left >= 1 )) || { echo "FAIL tenant quota: $used requests already counted this minute"; fail=1; left=1; }
+expect_burst "tenant quota, java fills it"        "$(burst 8080 "$TOKEN" $(( left + 1 )))" "404x$left 429x1" || fail=1
+expect_burst "tenant quota, go sees it full"      "$(burst 8090 "$TOKEN" $(( left + 1 )))" "429x$(( left + 1 ))" || fail=1
+KEEP_TENANTS=1 probe "tenant over its requests"   GET  "/api/v1/parity" "$TOKEN" || fail=1
+# 3200 bytes count for 800 tokens. The budget leaves room for one such request, counted by Go
+# this time, and refused by both after it.
+tokens="$(docker exec gshield-parity-pg psql -tA -U genaishield -d genaishield -c \
+  "SELECT coalesce(max(tokens),0) FROM gs_quota_window WHERE tenant_id='tenant-a' AND minute=floor(extract(epoch from now())/60)")"
+set_quota 100000 $(( tokens + 1000 ))
+BIG="$(printf 'x%.0s' $(seq 1 3200))"
+expect_burst "token budget, go fills it"          "$(burst 8090 "$TOKEN" 2 "$BIG")" "404x1 429x1" || fail=1
+expect_burst "token budget, java sees it full"    "$(burst 8080 "$TOKEN" 2 "$BIG")" "429x2" || fail=1
+KEEP_TENANTS=1 probe "tenant over its tokens"     POST "/api/v1/parity" "$TOKEN" "$BIG" || fail=1
+
+# The rate by account: 60 a minute, counted by each service for itself.
+set_quota 100000 100000000
+expect_burst "rate by account, java"              "$(burst 8080 "$USER_TOKEN" 61)" "404x60 429x1" || fail=1
+expect_burst "rate by account, go"                "$(burst 8090 "$USER_TOKEN" 61)" "404x60 429x1" || fail=1
+KEEP_TENANTS=1 probe "account over its rate"      GET  "/api/v1/parity" "$USER_TOKEN" || fail=1
+
+# The rate by address: 600 a minute, counted before the token is read. Calls with no token are
+# refused with 401 until the address has used its allowance, then with 429. Both services must
+# stop at the same call: they counted the same calls from this address so far.
+java_before="$(burst 8080 - 700)"; go_before="$(burst 8090 - 700)"
+expect_burst "rate by address, same count"        "$go_before" "$java_before" || fail=1
+[[ "$java_before" == 401x*" 429x"* ]] || { echo "FAIL rate by address: java answered '$java_before'"; fail=1; }
+KEEP_TENANTS=1 probe "address over its rate"      GET  "/api/v1/parity" - || fail=1
+reseed_tenants
 
 # From here on the requests are scored by the sentinel of both services, in the shared table, so
 # no comparison of /actuator/sentinel may follow. A forged token, then the three decoys: with the
