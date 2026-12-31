@@ -249,7 +249,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(1, len(written))
         with open(os.path.join(self.target.folder, written[0])) as f:
             result = json.load(f)
-        self.assertEqual(("campaign", "Practice target", 25), (result["kind"], result["target"]["name"], result["passed"]))
+        self.assertEqual(("campaign", "Practice target", 31), (result["kind"], result["target"]["name"], result["passed"]))
         self.assertFalse(self.target.token in out.stdout + json.dumps(result))
 
     def test_the_human_mode_pauses_with_a_plan_and_plays_only_the_chosen_checks(self):
@@ -300,7 +300,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(("missing", ["client"]), states["identity.sso.redirect"])
         self.assertEqual(("ready", []), states["identity.oidc.metadata"])
         self.assertEqual("discovery", campaign.preview({**self.target.target, "stack": []})["checks"][0]["state"])
-        self.assertEqual({"identity": True, "server": False}, {layer["id"]: layer["written"] for layer in plan["layers"]
+        self.assertEqual({"identity": True, "server": True}, {layer["id"]: layer["written"] for layer in plan["layers"]
                                                                if layer["id"] in ("identity", "server")})
 
 

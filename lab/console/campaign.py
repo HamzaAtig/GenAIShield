@@ -13,12 +13,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)        # this program is started with -I: its own folder is not on the path
 
-from engine import core, discover, identity  # noqa: E402,F401  (importing a layer registers its checks)
+from engine import core, discover, identity, servers  # noqa: E402,F401  (importing a layer registers its checks)
 
 STEPS = ("scope", "discover", "checks", "report")
 # survey is always played: it is the read-only fingerprinting that fills the stack for the rest.
 ALWAYS = ("survey",)
-LAYERS = ("survey", "identity")
+LAYERS = ("survey", "identity", "server")
 # Who decides what is played: the engine (pseudo), a person (human), or a model (llm, later).
 STEERINGS = ("pseudo", "human", "llm")
 
@@ -112,7 +112,8 @@ def main():
         raise SystemExit(__doc__)
     targets_path, target_id, results = args[:3]
     options = dict(zip(args[3::2], args[4::2]))
-    chosen = [layer for layer in options.get("--layers", "identity").split(",") if layer in LAYERS]
+    written = [layer for layer in LAYERS if layer not in ALWAYS]  # the campaign plays every written layer by default
+    chosen = [layer for layer in options["--layers"].split(",") if layer in LAYERS] if "--layers" in options else written
     layers = [layer for layer in LAYERS if layer in ALWAYS or layer in chosen]
     steering = options.get("--steering", "pseudo")
     if steering not in STEERINGS:

@@ -45,6 +45,107 @@ REFERENCES = {
     "WSTG-INFO-02": ("OWASP WSTG: Fingerprint Web Server",
                      "https://owasp.org/www-project-web-security-testing-guide/latest/"
                      "4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server"),
+    "CWE-693": ("CWE-693: Protection Mechanism Failure", "https://cwe.mitre.org/data/definitions/693.html"),
+    "WSTG-CONF-06": ("OWASP WSTG: Test HTTP Methods",
+                     "https://owasp.org/www-project-web-security-testing-guide/latest/"
+                     "4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods"),
+    "WSTG-CONF-02": ("OWASP WSTG: Test Application Platform Configuration",
+                     "https://owasp.org/www-project-web-security-testing-guide/latest/"
+                     "4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/"
+                     "02-Test_Application_Platform_Configuration"),
+}
+
+# The server layer: transport hardening a server owes any caller.
+SERVERS = {
+    "srv.headers": {
+        "severity": "medium", "read": ["SECURE-HEADERS", "CWE-693"],
+        "title": T("Response headers that protect the browser", "En-têtes de réponse qui protègent le navigateur"),
+        "goal": T("The answers carry the headers that stop type sniffing, referrer leaks and framing.",
+                  "Les réponses portent les en-têtes qui arrêtent le sniff de type, les fuites de référent et l'affichage en cadre."),
+        "how": T("The base route is read once. Its security headers are checked for presence.",
+                 "La route de base est lue une fois. La présence de ses en-têtes de sécurité est vérifiée."),
+        "attack": T("Without these headers a browser can be made to guess a content type, leak the page address to another "
+                    "site, or show the page inside a frame that tricks a click.",
+                    "Sans ces en-têtes, un navigateur peut être amené à deviner un type, à fuiter l'adresse de la page vers "
+                    "un autre site, ou à afficher la page dans un cadre qui piège un clic."),
+        "control": T("Every answer carries X-Content-Type-Options, Referrer-Policy, a frame rule, and transport security "
+                     "over https.",
+                     "Chaque réponse porte X-Content-Type-Options, Referrer-Policy, une règle de cadre, et la sécurité de "
+                     "transport en https."),
+        "fix": T("Set the headers at the front server or the application, for every answer.",
+                 "Poser les en-têtes au serveur frontal ou dans l'application, pour chaque réponse."),
+        "fixBy": {
+            "nginx": T("nginx: add_header for X-Content-Type-Options nosniff, Referrer-Policy, and Strict-Transport-Security "
+                       "(always).", "nginx : add_header pour X-Content-Type-Options nosniff, Referrer-Policy et "
+                       "Strict-Transport-Security (always)."),
+            "apache": T("Apache: Header always set for each of them in the virtual host.",
+                        "Apache : Header always set pour chacun dans le virtual host."),
+            "tomcat": T("Tomcat: the HttpHeaderSecurityFilter in web.xml sets them for the whole application.",
+                        "Tomcat : le HttpHeaderSecurityFilter dans web.xml les pose pour toute l'application."),
+            "spring": T("Spring Security: headers() sets the defaults; add referrerPolicy and a frameOptions rule.",
+                        "Spring Security : headers() pose les défauts ; ajouter referrerPolicy et une règle frameOptions."),
+            "apigee": T("Apigee: an AssignMessage policy that adds the headers to every response.",
+                        "Apigee : une politique AssignMessage qui ajoute les en-têtes à chaque réponse."),
+        },
+        "checks": {
+            "nosniff": T("X-Content-Type-Options is set", "X-Content-Type-Options est posé"),
+            "referrer": T("Referrer-Policy is set", "Referrer-Policy est posé"),
+            "permissions": T("Permissions-Policy is set", "Permissions-Policy est posé"),
+            "frame": T("a frame rule keeps the page out of other sites", "une règle de cadre garde la page hors des autres sites"),
+            "hsts": T("transport security is set over https", "la sécurité de transport est posée en https"),
+            "http": T("the server is reached over https", "le serveur est joint en https")},
+    },
+    "srv.methods": {
+        "severity": "low", "read": ["WSTG-CONF-06", "CWE-693"],
+        "title": T("Methods the server should refuse", "Méthodes que le serveur doit refuser"),
+        "goal": T("The server refuses TRACE, which only echoes the request back.",
+                  "Le serveur refuse TRACE, qui ne fait que renvoyer la requête."),
+        "how": T("One TRACE request is sent to the base route. The server should not answer it with success.",
+                 "Une requête TRACE est envoyée à la route de base. Le serveur ne devrait pas y répondre avec succès."),
+        "attack": T("A server that answers TRACE echoes the request, headers included. Combined with a script flaw it can "
+                    "read headers a script should never see.",
+                    "Un serveur qui répond à TRACE renvoie la requête, en-têtes compris. Avec une faille de script, cela "
+                    "peut lire des en-têtes qu'un script ne devrait jamais voir."),
+        "control": T("TRACE is refused with 405 or 501.", "TRACE est refusé avec 405 ou 501."),
+        "fix": T("Turn off TRACE at the server.", "Désactiver TRACE au niveau du serveur."),
+        "fixBy": {
+            "tomcat": T("Tomcat: allowTrace is false by default on the Connector; keep it so.",
+                        "Tomcat : allowTrace est faux par défaut sur le Connector ; le garder ainsi."),
+            "apache": T("Apache: TraceEnable off.", "Apache : TraceEnable off."),
+            "nginx": T("nginx: nginx does not answer TRACE; keep any proxy from forwarding it.",
+                       "nginx : nginx ne répond pas à TRACE ; empêcher tout proxy de le transmettre."),
+            "websphere": T("WebSphere: set the DisallowServeServletsByClassName and disable TRACE on the web container.",
+                           "WebSphere : désactiver TRACE sur le conteneur web.")},
+        "checks": {"trace": T("TRACE is refused", "TRACE est refusé")},
+    },
+    "srv.manage": {
+        "severity": "high", "read": ["WSTG-CONF-02", "CWE-693"],
+        "title": T("Default management application", "Application d'administration par défaut"),
+        "goal": T("The management application a server ships with is not reachable.",
+                  "L'application d'administration livrée avec le serveur n'est pas joignable."),
+        "how": T("The default management paths of each declared or found server are read. None should answer.",
+                 "Les chemins d'administration par défaut de chaque serveur déclaré ou trouvé sont lus. Aucun ne doit répondre."),
+        "attack": T("A default management console left in place often keeps a default account or a known flaw, and it gives "
+                    "control of the server.",
+                    "Une console d'administration par défaut laissée en place garde souvent un compte par défaut ou une faille "
+                    "connue, et elle donne le contrôle du serveur."),
+        "control": T("The default management application is removed, so its paths return not found.",
+                     "L'application d'administration par défaut est retirée, donc ses chemins renvoient introuvable."),
+        "fix": T("Remove the management application from any server that does not need it. Where it is needed, move it and "
+                 "put it behind a dedicated account and the internal network.",
+                 "Retirer l'application d'administration de tout serveur qui n'en a pas besoin. Là où elle sert, la déplacer "
+                 "et la mettre derrière un compte dédié et le réseau interne."),
+        "fixBy": {
+            "tomcat": T("Tomcat: delete the manager and host-manager applications from webapps.",
+                        "Tomcat : supprimer les applications manager et host-manager de webapps."),
+            "jboss": T("JBoss or WildFly: bind the management interface to the internal network only, and remove the console "
+                       "where it is not used.",
+                       "JBoss ou WildFly : lier l'interface de gestion au réseau interne seulement, et retirer la console "
+                       "là où elle ne sert pas."),
+            "websphere": T("WebSphere: the admin console (/ibm/console) is reachable only from the management network.",
+                           "WebSphere : la console d'administration (/ibm/console) n'est joignable que depuis le réseau de gestion.")},
+        "checks": {"default": T("no default management path answers", "aucun chemin d'administration par défaut ne répond")},
+    },
 }
 
 # The survey layer: read-only fingerprinting, and the low findings that the same reading raises.
@@ -454,10 +555,12 @@ GROUPS = {
 }
 
 LAYERS = {"survey": T("Survey", "Reconnaissance"),
-          "identity": T("Identity and login", "Identité et connexion")}
+          "identity": T("Identity and login", "Identité et connexion"),
+          "server": T("Servers", "Serveurs")}
 
 groups = {tag: {**group, "family": "access", "layer": "identity"} for tag, group in GROUPS.items()}
 groups.update({tag: {**group, "family": "survey", "layer": "survey"} for tag, group in SURVEY.items()})
+groups.update({tag: {**group, "family": "hardening", "layer": "server"} for tag, group in SERVERS.items()})
 
 out = {"about": "Texts of the checks played on a declared target. Written by build_guide.py: do not edit by hand.",
        "layers": LAYERS,

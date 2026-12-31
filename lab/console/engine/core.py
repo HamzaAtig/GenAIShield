@@ -16,7 +16,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEPT_HEADERS = ("server", "x-powered-by", "www-authenticate", "location", "content-type", "set-cookie", "x-frame-options",
                 "content-security-policy", "strict-transport-security", "cache-control", "access-control-allow-origin",
-                "via", "x-application-context")
+                "via", "x-application-context", "x-content-type-options", "referrer-policy", "permissions-policy", "allow")
 BODY_KEPT = 600
 # What an answer may hold that must not be copied into a result file: a value next to a name that says
 # it is a secret, and anything shaped like a signed token. The name is kept, the value is not.

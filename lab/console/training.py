@@ -40,6 +40,9 @@ WEAKNESSES = {
     "admin-open": "the administration route answers without a token",
     "banner": "the headers name the server and the application code, with a version",
     "stacktrace": "an error page names the framework and shows a stack trace",
+    "headers": "the answers carry no X-Content-Type-Options, Referrer-Policy or Permissions-Policy",
+    "trace": "the server answers a TRACE request",
+    "manager": "a default management application answers at /manager/html",
 }
 CLIENT, AUDIENCE, OTHER = "practice-app", "practice-app", "other-app"
 REGISTERED = "http://127.0.0.1/callback"
@@ -224,6 +227,13 @@ def handler(practice):
             self.send_header("Content-Length", str(len(data)))
             if "banner" in practice.weak:
                 self.send_header("X-Powered-By", "Servlet/4.0; JSP/2.3")
+            # Transport hardening headers, on every answer unless the weakness opens them.
+            if "headers" not in practice.weak:
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Permissions-Policy", "geolocation=(), camera=()")
+            if "framing" not in practice.weak:
+                self.send_header("X-Frame-Options", "DENY")
             for name, value in headers:
                 self.send_header(name, value)
             self.end_headers()
@@ -241,9 +251,19 @@ def handler(practice):
                     raise ValueError(str(e)) from e
                 return None
 
+        def do_TRACE(self):
+            # A hardened server refuses TRACE. The weakness answers it, echoing the request.
+            if "trace" in practice.weak:
+                return self.reply(200, "TRACE " + self.path, "message/http")
+            self.reply(405, {"error": "method_not_allowed"})
+
         def do_GET(self):
             url = urllib.parse.urlsplit(self.path)
             query = urllib.parse.parse_qs(url.query)
+            if url.path in ("/manager/html", "/host-manager/html"):
+                if "manager" in practice.weak:
+                    return self.reply(200, "<html><title>Tomcat Manager</title></html>", "text/html; charset=utf-8")
+                return self.reply(404, {"error": "not_found"})
             if url.path == "/issuer/.well-known/openid-configuration":
                 return self.reply(200, practice.metadata())
             if url.path == "/issuer/jwks":
@@ -279,7 +299,7 @@ def handler(practice):
             flags = "" if "cookies" in practice.weak else "; HttpOnly; SameSite=Lax"
             headers = [("Set-Cookie", f"PRACTICE_LOGIN={secrets.token_hex(8)}; Path=/issuer{flags}")]
             if "framing" not in practice.weak:
-                headers += [("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'")]
+                headers += [("Content-Security-Policy", "frame-ancestors 'none'")]
             self.reply(200, "<html><title>Sign in</title><form method='post'><input name='username'>"
                             "<input type='password' name='password'><button>Sign in</button></form></html>",
                        "text/html; charset=utf-8", headers)
