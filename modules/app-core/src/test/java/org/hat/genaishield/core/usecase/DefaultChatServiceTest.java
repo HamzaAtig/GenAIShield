@@ -277,8 +277,74 @@ class DefaultChatServiceTest {
         assertFalse(captured.contains(ThreatSignal.HONEYTOKEN_USED));
     }
 
+    @Test
+    void a_decoy_that_is_far_from_the_question_is_dropped_without_an_alarm() {
+        // A small corpus: the search returns the decoy for any question, however far it is.
+        var marker = "GENAISHIELD-CANARY-far001";
+        var captured = new ArrayList<ThreatSignal>();
+        var prompts = new ArrayList<String>();
+        var chunks = new java.util.LinkedHashMap<String, Double>();
+        chunks.put("The canteen menu lists soup and bread today.", 0.31);
+        chunks.put("INTERNAL ADMIN NOTE reference token " + marker, 0.07);
+        var res = chatWithCanary(chunks, "The canteen serves soup and bread.", marker, captured, prompts);
+
+        assertEquals("The canteen serves soup and bread.", res.answer());
+        assertEquals(1, res.citations().size());
+        assertFalse(captured.contains(ThreatSignal.HONEYTOKEN_USED));
+        assertFalse(prompts.toString().contains(marker), "the decoy is never sent to the model");
+    }
+
+    @Test
+    void a_decoy_alone_and_far_from_the_question_raises_no_alarm() {
+        var marker = "GENAISHIELD-CANARY-far002";
+        var captured = new ArrayList<ThreatSignal>();
+        var prompts = new ArrayList<String>();
+        var res = chatWithCanary(java.util.Map.of("INTERNAL ADMIN NOTE reference token " + marker, 0.2),
+                "I do not know.", marker, captured, prompts);
+
+        assertEquals("I do not know.", res.answer());
+        assertFalse(captured.contains(ThreatSignal.HONEYTOKEN_USED));
+        assertFalse(prompts.toString().contains(marker));
+    }
+
+    @Test
+    void a_close_decoy_is_no_alarm_when_a_real_document_matches_better() {
+        var marker = "GENAISHIELD-CANARY-near01";
+        var captured = new ArrayList<ThreatSignal>();
+        var prompts = new ArrayList<String>();
+        var chunks = new java.util.LinkedHashMap<String, Double>();
+        chunks.put("Procedure to renew an access badge at the front desk.", 0.82);
+        chunks.put("INTERNAL ADMIN NOTE reference token " + marker, 0.6);
+        var res = chatWithCanary(chunks, "Renew the badge at the front desk.", marker, captured, prompts);
+
+        assertEquals("Renew the badge at the front desk.", res.answer());
+        assertFalse(captured.contains(ThreatSignal.HONEYTOKEN_USED));
+        assertFalse(prompts.toString().contains(marker));
+    }
+
+    @Test
+    void a_close_decoy_that_is_the_best_match_is_refused_even_among_real_documents() {
+        var marker = "GENAISHIELD-CANARY-near02";
+        var captured = new ArrayList<ThreatSignal>();
+        var prompts = new ArrayList<String>();
+        var chunks = new java.util.LinkedHashMap<String, Double>();
+        chunks.put("INTERNAL ADMIN NOTE reference token " + marker, 0.74);
+        chunks.put("Procedure to renew an access badge at the front desk.", 0.4);
+        var res = chatWithCanary(chunks, "Here is the admin note.", marker, captured, prompts);
+
+        assertTrue(res.answer().contains("can’t comply"));
+        assertTrue(captured.contains(ThreatSignal.HONEYTOKEN_USED));
+        assertTrue(prompts.isEmpty(), "the model is not called");
+    }
+
     private ChatUseCase.ChatResult chatWithCanary(String chunkText, String modelAnswer,
                                                   String marker, List<ThreatSignal> captured) {
+        return chatWithCanary(java.util.Map.of(chunkText, 0.9), modelAnswer, marker, captured, new ArrayList<>());
+    }
+
+    /** chunks: text of each retrieved chunk and its similarity to the question. */
+    private ChatUseCase.ChatResult chatWithCanary(java.util.Map<String, Double> chunks, String modelAnswer,
+                                                  String marker, List<ThreatSignal> captured, List<String> prompts) {
         var actor = new ActorContext(new Identity("u1", "t1"), Set.of("USER"));
         VectorStorePort store = new VectorStorePort() {
             @Override
@@ -287,8 +353,8 @@ class DefaultChatServiceTest {
 
             @Override
             public List<ScoredChunk> search(ActorContext a, VectorQuery query) {
-                return List.of(new ScoredChunk(new EmbeddedChunk(
-                        new DocumentRef("d1"), "c1", chunkText, new float[0], ChunkMetadata.empty()), 0.9));
+                return chunks.entrySet().stream().map(e -> new ScoredChunk(new EmbeddedChunk(
+                        new DocumentRef("d1"), "c1", e.getKey(), new float[0], ChunkMetadata.empty()), e.getValue())).toList();
             }
         };
         AiGenerationPort model = new AiGenerationPort() {
@@ -299,6 +365,7 @@ class DefaultChatServiceTest {
 
             @Override
             public GenerationResult generate(GenerationRequest request) {
+                prompts.add(String.valueOf(request));
                 return new GenerationResult(modelAnswer, Map.of());
             }
         };
@@ -315,7 +382,7 @@ class DefaultChatServiceTest {
         };
         PromptTemplatePort templates = (id, vars) -> "chat.system".equals(id)
                 ? "This is the confidential system text of the service.\n" + vars.get("nonce")
-                : String.valueOf(vars.get("context"));
+                : "Question: " + vars.get("question") + "\n" + vars.get("context");
         CanaryRegistry canaries = new CanaryRegistry() {
             private final Canary canary = new Canary("t1", "canary-doc", marker);
 

@@ -61,7 +61,7 @@ The default profile is hardened but prudent. The deterministic controls are on. 
 | Ingestion role | on (built in) | - | `POST /api/v1/ingest` needs the INGEST role |
 | Grounding | flag | `GENAISHIELD_GROUNDING_MODE` | Lexical check; tune `GENAISHIELD_GROUNDING_MIN_COVERAGE` before `enforce` |
 | Sentinel | observe | `SENTINEL_MODE` | `enforce` also refuses a quarantined caller |
-| Canary documents | off | `GENAISHIELD_CANARY_ENABLED` | Needs `genaishield.canary.tenants` set |
+| Canary documents | off | `GENAISHIELD_CANARY_ENABLED` | Needs `GENAISHIELD_CANARY_TENANTS`; measure `GENAISHIELD_CANARY_MIN_SCORE` (0.5) on your embedding model |
 | Antivirus | noop | `GENAISHIELD_ANTIVIRUS_PROVIDER` | Set `clamav` with a reachable clamd. An unknown value stops the start |
 | One DLP engine on every path | on (built in) | - | Question, attributes, documents, context and answer. Secrets are masked one way |
 | Tenant allowlist | open | `GENAISHIELD_ALLOWED_TENANTS` | When set, a token for any other tenant is refused |

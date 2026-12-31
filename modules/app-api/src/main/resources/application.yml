@@ -110,8 +110,12 @@ genaishield:
     mode: ${GENAISHIELD_GROUNDING_MODE:FLAG}
     min-coverage: ${GENAISHIELD_GROUNDING_MIN_COVERAGE:0.3}
   canary:
-    # Seed decoy documents per tenant and trip on their retrieval. Off: it needs canary.tenants set.
+    # Seed one decoy document per tenant and trip when a question looks for it. Off: it needs
+    # canary.tenants set (GENAISHIELD_CANARY_TENANTS, a list of tenant ids).
     enabled: ${GENAISHIELD_CANARY_ENABLED:false}
+    # The decoy trips when it is the best match of a question and its similarity is at least this
+    # (0 to 1). The scale depends on the embedding model: measure it before you rely on the alarm.
+    min-score: ${GENAISHIELD_CANARY_MIN_SCORE:0.5}
   antivirus:
     # noop (no scan) or clamav. Off: switch to clamav with a reachable clamd.
     provider: ${GENAISHIELD_ANTIVIRUS_PROVIDER:noop}

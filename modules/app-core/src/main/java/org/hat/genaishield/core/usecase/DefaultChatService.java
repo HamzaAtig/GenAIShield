@@ -32,6 +32,9 @@ public final class DefaultChatService implements ChatUseCase {
     private static final String UNGROUNDED =
             "I don’t have enough grounded information in the retrieved documents to answer that reliably.";
 
+    /** How close a question must be to a decoy document to count as a search for it. */
+    public static final double DEFAULT_CANARY_MIN_SCORE = 0.5;
+
     private final ProviderRouter router;
     private final VectorStorePort vectorStore;
     private final AiSecurityPolicyPort securityPolicy;
@@ -40,6 +43,7 @@ public final class DefaultChatService implements ChatUseCase {
     private final ThreatSignalPort threats;
     private final org.hat.genaishield.core.policy.GroundingPolicy grounding;
     private final CanaryRegistry canaries;
+    private final double canaryMinScore;
 
     public DefaultChatService(ProviderRouter router,
                               VectorStorePort vectorStore,
@@ -69,6 +73,19 @@ public final class DefaultChatService implements ChatUseCase {
                               ThreatSignalPort threats,
                               org.hat.genaishield.core.policy.GroundingPolicy grounding,
                               CanaryRegistry canaries) {
+        this(router, vectorStore, securityPolicy, promptTemplates, auditLog, threats, grounding, canaries,
+                DEFAULT_CANARY_MIN_SCORE);
+    }
+
+    public DefaultChatService(ProviderRouter router,
+                              VectorStorePort vectorStore,
+                              AiSecurityPolicyPort securityPolicy,
+                              PromptTemplatePort promptTemplates,
+                              AuditLogPort auditLog,
+                              ThreatSignalPort threats,
+                              org.hat.genaishield.core.policy.GroundingPolicy grounding,
+                              CanaryRegistry canaries,
+                              double canaryMinScore) {
         this.router = Objects.requireNonNull(router, "router");
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore");
         this.securityPolicy = Objects.requireNonNull(securityPolicy, "securityPolicy");
@@ -78,6 +95,7 @@ public final class DefaultChatService implements ChatUseCase {
         this.grounding = grounding == null ? org.hat.genaishield.core.policy.GroundingPolicy.defaults() : grounding;
         // Optional: when absent, or empty, the canary checks never fire.
         this.canaries = canaries;
+        this.canaryMinScore = canaryMinScore;
     }
 
     @Override
@@ -189,20 +207,32 @@ public final class DefaultChatService implements ChatUseCase {
                 command.restrictToDocument().orElse(null)
         );
 
-        List<VectorStorePort.ScoredChunk> retrieved = vectorStore.search(actor, query);
+        List<VectorStorePort.ScoredChunk> found = vectorStore.search(actor, query);
+
+        // A decoy is no evidence: it never goes to the model. It is an alarm only when the question
+        // was looking for it. The search returns the nearest chunks, however far they are: in a small
+        // corpus the decoy comes back for any question. So it counts when nothing matches the
+        // question better, and when the match is close.
+        Set<String> markers = canaryMarkers();
+        List<VectorStorePort.ScoredChunk> retrieved = found;
+        if (!markers.isEmpty()) {
+            retrieved = found.stream().filter(sc -> !CanaryGuard.containsCanary(sc.chunk().text(), markers)).toList();
+            double decoy = found.stream().filter(sc -> CanaryGuard.containsCanary(sc.chunk().text(), markers))
+                    .mapToDouble(VectorStorePort.ScoredChunk::score).max().orElse(Double.NEGATIVE_INFINITY);
+            double other = retrieved.stream().mapToDouble(VectorStorePort.ScoredChunk::score).max()
+                    .orElse(Double.NEGATIVE_INFINITY);
+            if (decoy >= canaryMinScore && decoy >= other) {
+                threats.report(ThreatSignal.HONEYTOKEN_USED, "canary retrieved");
+                auditLog.logEvent(actor, "chat.canary", Map.of(
+                        "sessionId", command.sessionId(),
+                        "stage", "retrieval",
+                        "score", decoy
+                ));
+                return Prepared.blocked();
+            }
+        }
 
         List<String> retrievedTexts = retrieved.stream().map(sc -> sc.chunk().text()).toList();
-
-        // A canary among the retrieved chunks is a decoy a real question never pulls: treat it as exfiltration.
-        Set<String> markers = canaryMarkers();
-        if (!markers.isEmpty() && CanaryGuard.anyContainsCanary(retrievedTexts, markers)) {
-            threats.report(ThreatSignal.HONEYTOKEN_USED, "canary retrieved");
-            auditLog.logEvent(actor, "chat.canary", Map.of(
-                    "sessionId", command.sessionId(),
-                    "stage", "retrieval"
-            ));
-            return Prepared.blocked();
-        }
 
         AiSecurityPolicyPort.Decision decision = securityPolicy.evaluate(
                 actor,

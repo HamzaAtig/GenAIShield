@@ -169,7 +169,8 @@ public class CoreWiringConfig {
                             ThreatSignalPort threatSignalPort,
                             org.hat.genaishield.core.ports.out.CanaryRegistry canaryRegistry,
                             @Value("${genaishield.grounding.mode:FLAG}") String groundingMode,
-                            @Value("${genaishield.grounding.min-coverage:0.3}") double minCoverage) {
+                            @Value("${genaishield.grounding.min-coverage:0.3}") double minCoverage,
+                            @Value("${genaishield.canary.min-score:0.5}") double canaryMinScore) {
         // An unreadable mode or floor stops the start: falling back would hide that enforce is off.
         org.hat.genaishield.core.policy.GroundingPolicy.Mode mode;
         try {
@@ -183,9 +184,13 @@ public class CoreWiringConfig {
             throw new IllegalStateException(
                     "genaishield.grounding.min-coverage must be between 0 and 1, got " + minCoverage);
         }
+        if (canaryMinScore < 0 || canaryMinScore > 1) {
+            throw new IllegalStateException(
+                    "genaishield.canary.min-score must be between 0 and 1, got " + canaryMinScore);
+        }
         return new org.hat.genaishield.core.usecase.DefaultChatService(
                 router, vectorStorePort, securityPolicy, promptTemplatePort, auditLogPort, threatSignalPort,
-                new org.hat.genaishield.core.policy.GroundingPolicy(mode, minCoverage), canaryRegistry);
+                new org.hat.genaishield.core.policy.GroundingPolicy(mode, minCoverage), canaryRegistry, canaryMinScore);
     }
 
     @Bean

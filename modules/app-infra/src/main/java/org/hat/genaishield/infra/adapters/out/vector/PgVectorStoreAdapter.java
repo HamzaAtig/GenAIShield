@@ -165,11 +165,17 @@ public final class PgVectorStoreAdapter implements VectorStorePort {
         }
     }
 
-    private static double extractScore(Document d) {
+    /**
+     * How close the chunk is to the question: 1 is the same direction, 0 is unrelated. The store
+     * also gives a distance, which runs the other way (0 is the closest): it is never returned as
+     * a score.
+     */
+    static double extractScore(Document d) {
+        if (d.getScore() != null) return d.getScore();
         Object v = d.getMetadata().get("score");
         if (v instanceof Number n) return n.doubleValue();
         v = d.getMetadata().get("distance");
-        if (v instanceof Number n) return n.doubleValue();
+        if (v instanceof Number n) return 1d - n.doubleValue();
         return 0d;
     }
 

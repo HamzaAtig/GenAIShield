@@ -93,6 +93,16 @@ class PgVectorStoreAdapterTest {
         assertEquals(List.of("r1"), found.stream().map(s -> s.chunk().document().id()).toList());
     }
 
+    @Test
+    void a_score_is_a_similarity_never_a_distance() {
+        // The store gives both. The distance runs the other way: 0 is the closest.
+        Document close = Document.builder().text("t").metadata(Map.of("distance", 0.2f)).score(0.8).build();
+        assertEquals(0.8, PgVectorStoreAdapter.extractScore(close), 1e-6);
+        Document distanceOnly = new Document("t", Map.of("distance", 0.25));
+        assertEquals(0.75, PgVectorStoreAdapter.extractScore(distanceOnly), 1e-6);
+        assertEquals(0d, PgVectorStoreAdapter.extractScore(new Document("t", Map.of())), 1e-6);
+    }
+
     private static Document row(String tenant, String doc, List<String> roles, String classification) {
         return new Document("text", Map.of("tenantId", tenant, "documentId", doc, "chunkId", "c1",
                 "allowedRoles", roles, "classification", classification));
