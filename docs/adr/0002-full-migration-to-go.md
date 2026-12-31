@@ -27,10 +27,13 @@ lines of Java) and the harder part: it calls the LLM and the vector store.
 ## Order
 
 Tier 1, cross-cutting and state, deterministic, parity is easy:
-- detection write path (`ThreatMonitor.record`: decay, quarantine escalation, signals,
-  the locked upsert), which finishes the sentinel module.
-- rate limiting, the canary registry, tenant usage counters, the audit write, and the
-  full error-handler shape.
+- done: the detection write path (`ThreatMonitor`: decay, quarantine escalation, signals, the
+  locked upsert, the per-instance window and cache, the fallback when the database is down).
+- done: the request chain (token checks, sentinel filter, decoys, fake keys, account gate,
+  path authorization), the audit write, the error-handler shape, the correlation id, the
+  response headers, the deployment guard, the schema and its purge.
+- left: the per-address and per-account rate limits, the tenant quota filter and its usage
+  counters, the canary registry, the metrics endpoints.
 
 Tier 2, the AI bricks, our own minimal versions:
 - pgvector access (store, query, row-level security), the embedding client, the chat
@@ -57,3 +60,16 @@ mocked for the test. The LLM output itself is out of scope for byte parity.
   is partial by nature. Mitigated by mocking the provider and asserting decisions.
 - Open: confirm the Go database role under row-level security when `require-rls` is on.
 - One Go service grows to hold the whole backend; the pilot's module layout scales to it.
+
+## Progress
+
+The Go service lives in `go/shield` (binary `shieldd`). Its README lists what is migrated, the
+proof for each part, and the known differences from Java.
+
+A review of the first modules (2026-12-31) found that the Go service checked less than the Java
+chain it stood behind: no subject, tenant or allowlist check on the token, no sentinel filter on
+its routes, text answers for 401 and 403. All of it is fixed, and the parity harness now compares
+status, headers and body on refusals, edge cases and decoys, so this class of gap fails the run.
+
+The rule that follows: a route moves to Go with the whole chain in front of it, never the
+handler alone.
