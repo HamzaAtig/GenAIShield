@@ -182,7 +182,7 @@ label, n = sys.argv[1], sys.argv[2]
 WATCHED = ["content-type", "www-authenticate", "allow", "x-content-type-options", "x-xss-protection",
            "cache-control", "pragma", "expires", "x-frame-options"]
 def head(path):
-    lines = open(path, encoding="latin-1").read().split("\r\n")
+    lines = open(path, encoding="latin-1", newline="").read().split("\r\n")
     status = lines[0].split(" ")[1] if lines and " " in lines[0] else "?"
     headers = {}
     for line in lines[1:]:
@@ -198,14 +198,26 @@ def body(path):
         return raw
 js, jh, jc = head(n + ".jh"); gs, gh, gc = head(n + ".gh")
 jb, gb = body(n + ".jb"), body(n + ".gb")
-problems = []
+# Two differences of content type are accepted, and only these two. The gate answers plain
+# "application/json" where the reference names its framework in the media type (the management
+# answers), or adds the default charset of its container (the refusals). The bodies are the same
+# JSON, and no client of the gate reads this header. Where the gate imitates that framework on
+# purpose (the decoys), the two values are equal and nothing is rewritten.
+ACCEPTED = {"application/vnd.spring-boot.actuator.v3+json": "application/json",
+            "application/json;charset=iso-8859-1": "application/json"}
+problems, noted = [], ""
 if js != gs: problems.append(f"status java {js} go {gs}")
 for k in WATCHED:
-    if jh[k] != gh[k]: problems.append(f"header {k}: java {jh[k]!r} go {gh[k]!r}")
+    if jh[k] == gh[k]:
+        continue
+    if k == "content-type" and ACCEPTED.get((jh[k] or "").replace(" ", "").lower()) == gh[k]:
+        noted = "  (content type: accepted difference)"
+        continue
+    problems.append(f"header {k}: java {jh[k]!r} go {gh[k]!r}")
 if jc != gc: problems.append(f"x-correlation-id present: java {jc} go {gc}")
 if jb != gb: problems.append(f"body java {jb!r} go {gb!r}")
 if not problems:
-    print(f"OK   {label} -> {js}")
+    print(f"OK   {label} -> {js}{noted}")
     sys.exit(0)
 print(f"FAIL {label}")
 for p in problems: print("   ", p)
@@ -341,6 +353,41 @@ expect_burst "rate by address, same count"        "$go_before" "$java_before" ||
 KEEP_TENANTS=1 probe "address over its rate"      GET  "/api/v1/parity" - || fail=1
 reseed_tenants
 
+# The metrics. The two services do not publish the same set: the reference adds what its runtime
+# measures, and the names differ by their prefix. What a dashboard of the sentinel reads must
+# match: the signals scored, by signal, and the callers under watch.
+sentinel_metrics() { # port prefix ; "<status> <content type>", then the sentinel metrics, prefix removed
+  curl -sS -D "$OUT/m$1.h" -H "Authorization: Bearer $TOKEN" "http://localhost:$1/actuator/prometheus" | python3 -c '
+import re, sys
+# The body is read to its end first: the headers are written by then.
+lines = sys.stdin.read().split("\n")
+prefix, head = sys.argv[1] + "_sentinel_", open(sys.argv[2], encoding="latin-1", newline="").read().split("\r\n")
+kind = next((l.split(":", 1)[1] for l in head if l.lower().startswith("content-type:")), "")
+print(head[0].split(" ")[1], kind.replace(" ", "").lower())
+found = []
+for line in lines:
+    m = re.match(r"(\w+)(\{.*\})? (\S+)$", line.strip())
+    if not m or not m.group(1).startswith(prefix):
+        continue
+    labels = ",".join(sorted("%s=%s" % kv for kv in re.findall(r"(\w+)=\"([^\"]*)\"", m.group(2) or "")))
+    found.append("%s{%s} %g" % (m.group(1)[len(prefix):], labels, float(m.group(3))))
+print("\n".join(sorted(found)))' "$2" "$OUT/m$1.h"
+}
+metrics_compare() { # label wanted-line ; both services publish the same sentinel metrics
+  local label="$1" wanted="$2" java go
+  java="$(sentinel_metrics 8080 genaishield)"; go="$(sentinel_metrics 8090 octroi)"
+  if [[ "$java" != "$go" ]]; then
+    echo "FAIL $label"; diff <(echo "$java") <(echo "$go") | sed 's/^/    /'; return 1
+  fi
+  if ! grep -qxF "$wanted" <<<"$java"; then
+    echo "FAIL $label: '$wanted' is not published"; echo "$java" | sed 's/^/    /'; return 1
+  fi
+  echo "OK   $label -> $(echo "$java" | sed -n '2,$p' | tr '\n' ' ')"
+}
+probe "no token, metrics"                GET  "/actuator/prometheus" - || fail=1
+probe "plain user, metrics"              GET  "/actuator/prometheus" "$USER_TOKEN" || fail=1
+metrics_compare "metrics, before the signals" "200 text/plain;version=0.0.4;charset=utf-8" || fail=1
+
 # From here on the requests are scored by the sentinel of both services, in the shared table, so
 # no comparison of /actuator/sentinel may follow. A forged token, then the three decoys: with the
 # same secret both services must hand the same caller the same key, in the same page.
@@ -348,6 +395,8 @@ probe "forged token"                     GET  "/actuator/audit" "aaa.bbb.ccc" ||
 probe "decoy /.env"                      GET  "/.env" - || fail=1
 probe "decoy /api/v1/admin/config"       GET  "/api/v1/admin/config" - || fail=1
 probe "decoy /actuator/env"              GET  "/actuator/env" - || fail=1
+# Each service counted the signals it scored itself: the same ones, since both got the same calls.
+metrics_compare "metrics, after the signals"  "signals_total{signal=DECOY_OPENED} 3" || fail=1
 
 if [[ $fail -ne 0 ]]; then
   echo "--- go log (tail) ---"; tail -5 "$OUT/go.log" || true
