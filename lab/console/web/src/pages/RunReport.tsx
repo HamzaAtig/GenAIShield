@@ -10,6 +10,7 @@ import type { MessageKey } from "../lib/messages";
 import type { CheckRef, RunDetail, RunPage } from "../lib/types";
 import { said, useStack } from "../lib/stack";
 import Exchanges from "../components/Exchanges";
+import Trace from "../components/Trace";
 import {
   Button, CheckState, Failed, FamilyTable, Loading, Mark, Notice, PageHeader, Panel, SeverityBadge, StateWord,
   SubjectText, TONE_TEXT,
@@ -402,6 +403,8 @@ export default function RunReport() {
         {role === "architect" && <Architect run={run} guide={guide} />}
         {role === "team" && <Team run={run} guide={guide} />}
       </div>
+
+      {run.campaign && <Trace run={run} guide={guide} />}
     </>
   );
 }
