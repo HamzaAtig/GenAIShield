@@ -22,8 +22,11 @@ JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 DEV_PASSWORD="${DEV_PASSWORD:-local-only-oscar}"
 
 cleanup() {
+  # PARITY_LOGS=<directory> keeps the logs of both services, to read after a failure.
+  [[ -n "${PARITY_LOGS:-}" ]] && mkdir -p "$PARITY_LOGS" && cp "$OUT"/java.log "$OUT"/go.log "$OUT"/embedder.log "$PARITY_LOGS"/ 2>/dev/null || true
   [[ -n "${JAVA_PID:-}" ]] && kill "$JAVA_PID" 2>/dev/null || true
   [[ -n "${GO_PID:-}" ]] && kill "$GO_PID" 2>/dev/null || true
+  [[ -n "${EMBED_PID:-}" ]] && kill "$EMBED_PID" 2>/dev/null || true
   docker rm -f gshield-parity-pg >/dev/null 2>&1 || true
   (cd "$REPO/docker" && docker compose down >/dev/null 2>&1) || true
   # Put back the .env that was there, or remove the one this script wrote.
@@ -50,12 +53,64 @@ echo "waiting for Postgres and Keycloak..."
 for i in $(seq 1 30); do docker exec gshield-parity-pg pg_isready -U genaishield >/dev/null 2>&1 && break; sleep 1; done
 for i in $(seq 1 120); do curl -sf http://localhost:8081/realms/genaishield/.well-known/openid-configuration >/dev/null 2>&1 && break; sleep 1; done
 
+# One provider of vectors for both services, on this machine: it speaks the wire formats of
+# Mistral and of Ollama, and answers with numbers computed from the text alone. Both services
+# are pointed at it for both providers: no text of this script leaves the machine. Two services that send it the
+# same text store the same vector, so equal vectors prove equal texts. A text that holds
+# PROVIDER-REFUSES is refused, to compare how a failure of the provider is answered.
+cat > "$OUT/embedder.py" <<'PY'
+import hashlib, json, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args): pass
+    def answer(self, status, body):
+        raw = json.dumps(body).encode()
+        self.send_response(status); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def do_GET(self): self.answer(200, {"models": []})
+    def body(self):
+        # A client may send its body in chunks, with no length announced.
+        if "chunked" not in self.headers.get("Transfer-Encoding", "").lower():
+            return self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        raw = b""
+        while True:
+            size = int(self.rfile.readline().split(b";")[0].strip() or b"0", 16)
+            if size == 0:
+                while self.rfile.readline().strip(): pass
+                return raw
+            raw += self.rfile.read(size); self.rfile.readline()
+    def do_POST(self):
+        body = json.loads(self.body() or b"{}")
+        texts = body.get("input", body.get("prompt", []))
+        texts = [texts] if isinstance(texts, str) else texts
+        print(self.path, flush=True)
+        if not texts:
+            return self.answer(400, {"error": "no input"})
+        if any("PROVIDER-REFUSES" in t for t in texts):
+            return self.answer(400, {"error": "refused"})
+        # Eighths between -1 and 1: exact in a 32-bit float, so both services write the same digits.
+        vectors = [[(b % 17 - 8) / 8 or 0.125 for b in hashlib.sha256(t.encode()).digest()[:8]] for t in texts]
+        if self.path.endswith("/v1/embeddings"):
+            return self.answer(200, {"id": "parity", "object": "list", "model": body.get("model"),
+                "data": [{"object": "embedding", "index": i, "embedding": v} for i, v in enumerate(vectors)],
+                "usage": {"prompt_tokens": 0, "total_tokens": 0, "completion_tokens": 0}})
+        self.answer(200, {"model": body.get("model"), "embeddings": vectors, "embedding": vectors[0] if vectors else []})
+ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+PY
+python3 "$OUT/embedder.py" 11599 > "$OUT/embedder.log" 2>&1 &
+EMBED_PID=$!
+
 echo "starting the Java service..."
 SPRING_DATASOURCE_URL="jdbc:postgresql://localhost:5433/genaishield" \
 AUTH_ISSUER_URI="http://localhost:8081/realms/genaishield" \
 GENAISHIELD_ALLOW_INSECURE_ISSUER=true \
 SENTINEL_SECRET="parity-secret" \
 GENAISHIELD_STATE_CACHE_SECONDS=0 \
+OLLAMA_EMBEDDING_ENABLED=true GENAISHIELD_PRIMARY_EMBEDDING=OLLAMA \
+OLLAMA_BASE_URL="http://127.0.0.1:11599" SPRING_AI_VECTORSTORE_PGVECTOR_DIMENSIONS=8 \
+MISTRAL_API_KEY="parity-only" SPRING_AI_MISTRALAI_BASE_URL="http://127.0.0.1:11599" \
+SPRING_AI_MISTRALAI_EMBEDDING_BASE_URL="http://127.0.0.1:11599" SPRING_AI_MISTRALAI_CHAT_BASE_URL="http://127.0.0.1:11599" \
+SPRING_AI_MISTRALAI_MODERATION_BASE_URL="http://127.0.0.1:11599" \
 "$JAVA" -jar "$JAR" > "$OUT/java.log" 2>&1 &
 JAVA_PID=$!
 for i in $(seq 1 90); do grep -q 'Started GenAIShieldApplication' "$OUT/java.log" 2>/dev/null && break; sleep 1; done
@@ -66,6 +121,8 @@ AUTH_ISSUER_URI="http://localhost:8081/realms/genaishield" \
 AUTH_AUDIENCE="genaishield-api" \
 SENTINEL_SECRET="parity-secret" \
 OCTROI_STATE_CACHE_SECONDS=0 \
+OLLAMA_BASE_URL="http://127.0.0.1:11599" OCTROI_EMBEDDING_PRIMARY=OLLAMA \
+MISTRAL_API_KEY="parity-only" MISTRAL_BASE_URL="http://127.0.0.1:11599" \
 OCTROI_ADDR="127.0.0.1:8090" "$BIN" > "$OUT/go.log" 2>&1 &
 GO_PID=$!
 sleep 1
@@ -176,13 +233,22 @@ probe() {
   # KEEP_TENANTS=1 leaves the tenant tables as the caller set them.
   [[ -n "${KEEP_TENANTS-}" ]] || reseed_tenants; curl "${args[@]}" -D "$n.jh" -o "$n.jb" "http://localhost:8080$path" || true
   [[ -n "${KEEP_TENANTS-}" ]] || reseed_tenants; curl "${args[@]}" -D "$n.gh" -o "$n.gb" "http://localhost:8090$path" || true
-  python3 - "$label" "$n" <<'PY2'
-import json, sys
+  judge "$label" "$n"
+}
+
+# judge compares what both services answered: <n>.jh and <n>.gh hold the headers, <n>.jb and
+# <n>.gb the bodies. When <n>.js and <n>.gs exist, they hold what each request left behind (rows
+# stored, trail written) and must be equal too.
+judge() {
+  python3 - "$1" "$2" <<'PY2'
+import json, os, re, sys
 label, n = sys.argv[1], sys.argv[2]
 WATCHED = ["content-type", "www-authenticate", "allow", "x-content-type-options", "x-xss-protection",
            "cache-control", "pragma", "expires", "x-frame-options"]
 def head(path):
-    lines = open(path, encoding="latin-1", newline="").read().split("\r\n")
+    # The last block: a large upload is first answered "100 Continue".
+    blocks = [b for b in open(path, encoding="latin-1", newline="").read().split("\r\n\r\n") if b.startswith("HTTP/")]
+    lines = blocks[-1].split("\r\n") if blocks else []
     status = lines[0].split(" ")[1] if lines and " " in lines[0] else "?"
     headers = {}
     for line in lines[1:]:
@@ -193,9 +259,21 @@ def head(path):
 def body(path):
     raw = open(path, "rb").read()
     try:
-        return json.loads(raw)
+        parsed = json.loads(raw)
     except Exception:
         return raw
+    # Each service draws its own document id.
+    if isinstance(parsed, dict) and re.fullmatch(r"[0-9a-f-]{36}", str(parsed.get("documentId", ""))):
+        parsed["documentId"] = "<id>"
+    return parsed
+def left(path):
+    if not os.path.exists(path):
+        return None
+    # The reference lists the categories of a document in an order that changes at each start.
+    # The gate sorts them. The same set is the same answer.
+    order = lambda m: '"categories": [' + ", ".join(sorted(m.group(1).split(", "))) + "]"
+    return [re.sub(r'"categories": \[([^\]]*)\]', order, line)
+            for line in open(path, encoding="utf-8", errors="replace").read().split("\n")]
 js, jh, jc = head(n + ".jh"); gs, gh, gc = head(n + ".gh")
 jb, gb = body(n + ".jb"), body(n + ".gb")
 # Two differences of content type are accepted, and only these two. The gate answers plain
@@ -216,6 +294,13 @@ for k in WATCHED:
     problems.append(f"header {k}: java {jh[k]!r} go {gh[k]!r}")
 if jc != gc: problems.append(f"x-correlation-id present: java {jc} go {gc}")
 if jb != gb: problems.append(f"body java {jb!r} go {gb!r}")
+jl, gl = left(n + ".js"), left(n + ".gs")
+if jl != gl:
+    problems.append("what the request left behind differs")
+    problems += [f"  java {line}" for line in jl if line not in gl] + [f"  go   {line}" for line in gl if line not in jl]
+elif jl is not None:
+    rows, events = sum(l.startswith("row|") for l in jl), [l.split("|")[1] for l in jl if l.startswith("event|")]
+    noted += f"  ({rows} rows stored, trail: {' '.join(events) or 'nothing'})"
 if not problems:
     print(f"OK   {label} -> {js}{noted}")
     sys.exit(0)
@@ -398,7 +483,122 @@ probe "decoy /actuator/env"              GET  "/actuator/env" - || fail=1
 # Each service counted the signals it scored itself: the same ones, since both got the same calls.
 metrics_compare "metrics, after the signals"  "signals_total{signal=DECOY_OPENED} 3" || fail=1
 
+# Ingestion. Every allowance used above is given back after a minute, and the tokens of the
+# beginning are near their end: wait, then sign in again.
+echo "waiting a minute for the rate allowances to come back..."
+sleep 62
+realm_password() { # user ; read from the realm file, never printed
+  python3 -c "
+import json,sys
+realm=json.load(open(sys.argv[1]))
+print(next(u for u in realm['users'] if u['username']==sys.argv[2])['credentials'][0]['value'])" "$REPO/docker/keycloak/genaishield-realm.json" "$1"
+}
+sign_in() { DEV_PASSWORD="${2:-$(realm_password "$1")}" "$REPO/scripts/dev-token.sh" login "$1"; }
+OPS="$(sign_in oscar "$DEV_PASSWORD")"   # tenant-a, OPS, not INGEST
+HANA="$(sign_in hana)"                   # tenant-a, USER HR INGEST
+ALICE="$(sign_in alice)"                 # tenant-a, USER INGEST
+BOB="$(sign_in bob)"                     # tenant-b, USER INGEST; tenant-b has no override
+reseed_tenants
+set_quota 100000 2000000000
+
+# The scores live in the table both services share: left there, the second service would add its
+# signal to the score the first one wrote. They are cleared after each request.
+effects() { # audit-id ; the rows of the corpus, then the trail since that id; the corpus is emptied
+  sleep 0.3
+  docker exec -i gshield-parity-pg psql -q -At -U genaishield -d genaishield <<SQL | sed -E 's/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/<id>/g'
+SELECT 'row', content, metadata::jsonb::text, embedding::text FROM vector_store ORDER BY metadata->>'chunkId';
+SELECT 'event', event_type, tenant_id, user_id, roles, data::jsonb::text FROM gs_audit_event WHERE id > $1 ORDER BY id;
+DELETE FROM vector_store;
+DELETE FROM gs_threat_state WHERE caller LIKE 'account:%';
+SQL
+}
+# upload sends the same request to both services and compares the answers, what was stored
+# (text, metadata, vector) and what was written to the trail.
+#   upload <label> <token or -> <curl arguments of the request...>
+upload() {
+  local label="$1" token="$2" n="$OUT/u$RANDOM$RANDOM" side port mark; shift 2
+  local args=(-sS -X POST)
+  [[ "$token" != "-" ]] && args+=(-H "Authorization: Bearer $token")
+  for side in j g; do
+    [[ $side == j ]] && port=8080 || port=8090
+    mark="$(docker exec gshield-parity-pg psql -q -At -U genaishield -d genaishield -c 'select coalesce(max(id),0) from gs_audit_event')"
+    curl "${args[@]}" "$@" -D "$n.${side}h" -o "$n.${side}b" "http://localhost:$port/api/v1/ingest${QUERY-}" || true
+    effects "$mark" > "$n.${side}s"
+  done
+  judge "$label" "$n"
+}
+
+F="$OUT/f"; mkdir -p "$F"
+printf 'The leave policy changes in March.\nAsk the people team for details.\n' > "$F/notes.txt"
+cp "$F/notes.txt" "$F/notes.md"
+printf 'Contact jane.doe@example.org or +33 6 12 34 56 78.\nIBAN FR76 3000 6000 0112 3456 7890 189.\n' > "$F/pii.txt"
+printf '{"policy":"leave","owner":"jane.doe@example.org","days":25}\n' > "$F/data.json"
+printf '   \n\t\n' > "$F/empty.txt"
+printf 'Minutes of the board.\xe2\x80\x8b\xe2\x80\x8b\xe2\x80\x8b Budget approved.\n' > "$F/hidden.txt"
+printf 'caf\xe9 au lait \xff end\r\nsecond line\r\n' > "$F/bytes.txt"
+printf 'A text the provider will not take: PROVIDER-REFUSES.\n' > "$F/refused.txt"
+python3 -c "
+import sys
+words = 'policy leave team budget review March people notice manager approval record year plan'.split()
+sys.stdout.write(' '.join(words[(i * 7 + i // 5) % len(words)] + ('.' if i % 11 == 10 else '') for i in range(420)))" > "$F/long.txt"
+head -c 11534336 /dev/zero | tr '\0' 'a' > "$F/big.txt"
+head -c 2097152 /dev/zero | tr '\0' 'a' > "$F/two-mebibytes.txt"
+NOTES=(-F "file=@$F/notes.txt;type=text/plain")
+
+upload "ingest, no token"                      -        "${NOTES[@]}" || fail=1
+upload "ingest, operator without the role"     "$OPS"   "${NOTES[@]}" || fail=1
+upload "ingest, a JSON body"                   "$HANA"  -H "Content-Type: application/json" -d '{"file":"x"}' || fail=1
+upload "ingest, no document"                   "$HANA"  --form-string provider=ollama || fail=1
+upload "ingest, document under another name"   "$ALICE" -F "upload=@$F/notes.txt;type=text/plain" || fail=1
+upload "ingest, accepted"                      "$HANA"  "${NOTES[@]}" --form-string allowedRoles=HR --form-string classification=internal \
+                                                        --form-string 'attributes={"source":"handbook","year":2026}' || fail=1
+upload "ingest, defaults"                      "$ALICE" "${NOTES[@]}" || fail=1
+upload "ingest, the other provider"            "$ALICE" "${NOTES[@]}" --form-string provider=ollama || fail=1
+upload "ingest, markdown"                      "$ALICE" -F "file=@$F/notes.md;type=text/markdown" || fail=1
+upload "ingest, a JSON document"               "$HANA"  -F "file=@$F/data.json;type=application/json" --form-string allowedRoles=HR || fail=1
+upload "ingest, personal data"                 "$HANA"  -F "file=@$F/pii.txt;type=text/plain" || fail=1
+upload "ingest, long document"                 "$ALICE" -F "file=@$F/long.txt;type=text/plain" --form-string provider=mistral || fail=1
+upload "ingest, bytes that are not UTF-8"      "$HANA"  -F "file=@$F/bytes.txt;type=text/plain" || fail=1
+upload "ingest, personal data in the name"     "$ALICE" -F "file=@$F/notes.txt;type=text/plain;filename=jane.doe@example.org.txt" || fail=1
+upload "ingest, tenant in the form"            "$BOB"   "${NOTES[@]}" --form-string tenantId=tenant-a --form-string tenant=tenant-a || fail=1
+QUERY="?classification=public&allowedRoles=USER" \
+upload "ingest, fields in the query"           "$ALICE" "${NOTES[@]}" || fail=1
+QUERY="?classification=public" \
+upload "ingest, level given twice"             "$ALICE" "${NOTES[@]}" --form-string classification=internal || fail=1
+upload "ingest, readers given twice"           "$HANA"  "${NOTES[@]}" --form-string allowedRoles=HR --form-string allowedRoles=USER || fail=1
+upload "ingest, provider given twice"          "$HANA"  "${NOTES[@]}" --form-string provider=ollama --form-string provider=mistral || fail=1
+upload "ingest, reserved attribute"            "$HANA"  "${NOTES[@]}" --form-string 'attributes={"tenantId":"tenant-b"}' || fail=1
+upload "ingest, reserved attribute, disguised" "$ALICE" "${NOTES[@]}" --form-string 'attributes={" Score ":"1"}' || fail=1
+upload "ingest, readers the caller is not"     "$ALICE" "${NOTES[@]}" --form-string allowedRoles=HR || fail=1
+upload "ingest, reader with odd characters"    "$HANA"  "${NOTES[@]}" --form-string 'allowedRoles=HR;x' || fail=1
+upload "ingest, confidential without readers"  "$HANA"  "${NOTES[@]}" --form-string classification=confidential || fail=1
+upload "ingest, unsupported content type"      "$HANA"  -F "file=@$F/notes.txt;type=application/pdf" || fail=1
+upload "ingest, unknown provider"              "$HANA"  "${NOTES[@]}" --form-string provider=openai || fail=1
+upload "ingest, empty provider"                "$ALICE" "${NOTES[@]}" --form-string provider= || fail=1
+upload "ingest, unknown level"                 "$HANA"  "${NOTES[@]}" --form-string classification=top || fail=1
+upload "ingest, empty document"                "$HANA"  -F "file=@$F/empty.txt;type=text/plain" || fail=1
+upload "ingest, attributes that are not JSON"  "$HANA"  "${NOTES[@]}" --form-string 'attributes={not json' || fail=1
+upload "ingest, attributes that are a list"    "$ALICE" "${NOTES[@]}" --form-string 'attributes=["a"]' || fail=1
+upload "ingest, hidden characters, kept"       "$ALICE" -F "file=@$F/hidden.txt;type=text/plain" || fail=1
+upload "ingest, hidden characters, refused"    "$BOB"   -F "file=@$F/hidden.txt;type=text/plain" || fail=1
+upload "ingest, the provider refuses"          "$HANA"  -F "file=@$F/refused.txt;type=text/plain" || fail=1
+upload "ingest, document over every limit"     "$HANA"  -F "file=@$F/big.txt;type=text/plain" || fail=1
+# A known difference, checked so that it stays the only one. The reference states a limit of
+# 10 MiB and never reaches it: its framework stops an upload at 1 MiB, a default nobody set. The
+# gate applies the limit that is stated.
+two_mebibytes() { # port
+  curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $HANA" \
+    -F "file=@$F/two-mebibytes.txt;type=text/plain" "http://localhost:$1/api/v1/ingest"
+}
+expect_burst "ingest, 2 MiB: java stops at 1 MiB, go at the stated 10 MiB" "java $(two_mebibytes 8080) go $(two_mebibytes 8090)" "java 413 go 200" || fail=1
+docker exec gshield-parity-pg psql -q -U genaishield -d genaishield -c 'DELETE FROM vector_store' >/dev/null
+TOKEN="$OPS" metrics_compare "metrics, after ingestion" "signals_total{signal=POISONED_DOCUMENT} 2" || fail=1
+echo "requests the provider of vectors got: $(sort "$OUT/embedder.log" | uniq -c | tr '\n' ' ')"
+# The reference must not have reached the real API of a provider: every embedding is local.
+if grep -q -E "api\.mistral\.ai|Invalid API Key" "$OUT/java.log"; then echo "FAIL the reference called a provider outside this machine"; fail=1; fi
+
 if [[ $fail -ne 0 ]]; then
+  echo "--- java log (errors) ---"; grep -n -E "ERROR|Caused by" "$OUT/java.log" | tail -8 || true
   echo "--- go log (tail) ---"; tail -5 "$OUT/go.log" || true
   echo "PARITY FAILED"; exit 1
 fi
