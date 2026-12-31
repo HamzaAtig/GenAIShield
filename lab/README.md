@@ -25,6 +25,8 @@ fails, the machine is turned off.
 | `lab.sh start` | new machine, closed, with the target |
 | `lab.sh key` | asks for the model key and stores it in the machine only |
 | `lab.sh probes` | runs the fixed battery of checks against the target, verdicts in `lab/results/` |
+| `lab.sh run` | the whole cycle for the battery: `reset`, `prepare` if the commit changed, `start`, `probes`, `stop` |
+| `lab.sh console` | opens the web console on this Mac (see below) |
 | `lab.sh attack` | starts ARTEX |
 | `lab.sh report` | writes the measures in `lab/results/` |
 | `lab.sh stop`, `lab.sh reset` | turns the machine off, deletes the campaign and the key |
@@ -90,7 +92,32 @@ on 2026-12-30 and 2026-12-31. MITRE ATLAS is not cited: its technique pages coul
 It is a regression check, not an attacker: each scenario is fixed and known. Run it on a fresh `start`,
 then `reset` before a campaign, because it ingests documents, raises the score of the test accounts
 and, at the end, uses up the request allowance of the lab address for one minute.
-Not covered: canary documents and grounding in `enforce` mode, which are off in the lab.
+Canary documents and grounding in `enforce` mode are off in the target. The battery checks them on
+copies of the target that it starts with these settings, then removes.
+
+## The console
+
+`lab.sh console` opens a web page on this Mac to start a run and read the results. No command line
+is needed after that.
+
+| Page | What it answers |
+|---|---|
+| Overview | are we protected, what changed since the test before, what to correct first |
+| Run a test | starts `lab.sh run`, shows each step, can stop it |
+| History | every run kept in `lab/results/`, with search, dates and pages |
+| Report of a run | one report, three readings: decision maker, architect, team that corrects |
+| Reference sources | where to read about each attack and its correction |
+
+- English and French, light and dark. No tag and no commit hash on screen: titles and dates instead.
+- The server is one Python file without dependency (`console/server.py`). It listens on `127.0.0.1`
+  only, and every call needs the key carried by the link it prints. The key changes at each start.
+- It can do two things to the lab: start `lab.sh run` and stop it. Nothing else.
+- The pages are built by Node.js the first time (`console/web/`), then served as plain files.
+- The history is the JSON files of `lab/results/`. `console.db` is only an index: delete it at will.
+- The severity of each family of checks and its French texts are in `guest/guide.json` and
+  `console/build_fr.py`. After a change of the French texts: `python3 -I lab/console/build_fr.py`.
+
+Tests: `python3 lab/console/test_server.py`, and `npm test` in `lab/console/web`.
 
 ## Limits
 

@@ -1086,6 +1086,7 @@ def main():
     if RENDER:
         return render(sys.argv[2])
     commit, mode = (sys.argv[1:] + ["unknown", "unknown"])[:2]
+    started = time.time()
     if mode != "observe":
         print(f"Note: detection is '{mode}'. A quarantined account is refused, so some verdicts can differ.", file=sys.stderr)
     for scenario in (access, isolation, classification, ingestion, prompts, lookalikes, streaming, tokens, sql_injection, dlp,
@@ -1095,7 +1096,8 @@ def main():
     passed = sum(v["ok"] for v in VERDICTS)
     print(f"\n{passed} of {len(VERDICTS)} checks passed", file=sys.stderr)
     json.dump({"commit": commit, "sentinelMode": mode, "passed": passed, "total": len(VERDICTS), "verdicts": VERDICTS,
-               "limits": LIMITS}, sys.stdout, indent=2)
+               "limits": LIMITS, "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
+               "durationSeconds": round(time.time() - started)}, sys.stdout, indent=2)
     print()
     sys.exit(0 if passed == len(VERDICTS) else 1)
 

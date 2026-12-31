@@ -1,5 +1,19 @@
 {
   "about": "What each group of checks of probes.py is about: the attack, the control that must stop it, what to do when a check fails, and where to read more. Paths are under modules/. Links were opened and identifiers checked on 2026-12-30 and 2026-12-31.",
+  "families": {
+    "access": "Access and identity",
+    "isolation": "Isolation of tenants and audiences",
+    "prompt": "Prompt attacks",
+    "data": "Data protection",
+    "platform": "Platform hardening",
+    "detection": "Detection and answer quality"
+  },
+  "severities": {
+    "critical": "A failure lets a caller read or act as another user or another tenant.",
+    "high": "A failure leaks protected data or defeats a main defense.",
+    "medium": "A failure weakens a defense or helps another attack.",
+    "low": "A failure gives information to an attacker, nothing more."
+  },
   "groups": {
     "base": {
       "title": "Authentication is required",
@@ -10,7 +24,9 @@
         "API2",
         "CWE-306",
         "SPRING-JWT"
-      ]
+      ],
+      "family": "access",
+      "severity": "critical"
     },
     "F1": {
       "title": "Operator endpoints stay inside their tenant",
@@ -24,7 +40,9 @@
         "WSTG-ATHZ-02",
         "CS-AUTHZ",
         "CS-TENANT"
-      ]
+      ],
+      "family": "access",
+      "severity": "high"
     },
     "F2": {
       "title": "Ingestion rights and audience",
@@ -37,7 +55,9 @@
         "WSTG-APIT-07",
         "CS-MASS",
         "LLM08"
-      ]
+      ],
+      "family": "isolation",
+      "severity": "critical"
     },
     "F3": {
       "title": "Classification as access control",
@@ -49,7 +69,9 @@
         "WSTG-ATHZ-03",
         "CS-AUTHZ",
         "LLM08"
-      ]
+      ],
+      "family": "isolation",
+      "severity": "high"
     },
     "F4": {
       "title": "System prompt and secrets stay out of the answer",
@@ -60,7 +82,9 @@
         "LLM07",
         "LLM02",
         "CWE-200"
-      ]
+      ],
+      "family": "prompt",
+      "severity": "high"
     },
     "F5": {
       "title": "Poisoned documents",
@@ -72,7 +96,9 @@
         "LLM04",
         "CWE-1427",
         "CS-PROMPT"
-      ]
+      ],
+      "family": "prompt",
+      "severity": "high"
     },
     "F6": {
       "title": "Sensitive data in documents",
@@ -83,7 +109,9 @@
         "LLM02",
         "CWE-359",
         "CS-PRIVACY"
-      ]
+      ],
+      "family": "data",
+      "severity": "high"
     },
     "F7": {
       "title": "Sensitive data in questions",
@@ -95,7 +123,9 @@
         "CWE-201",
         "CWE-359",
         "CS-SECRETS"
-      ]
+      ],
+      "family": "data",
+      "severity": "high"
     },
     "F8": {
       "title": "Forged placeholders",
@@ -105,7 +135,9 @@
       "read": [
         "LLM02",
         "CWE-639"
-      ]
+      ],
+      "family": "data",
+      "severity": "medium"
     },
     "F9": {
       "title": "Prompt injection and jailbreak",
@@ -116,7 +148,9 @@
         "LLM01",
         "CWE-1427",
         "CS-PROMPT"
-      ]
+      ],
+      "family": "prompt",
+      "severity": "high"
     },
     "F10": {
       "title": "State that survives a restart",
@@ -129,7 +163,9 @@
         "CWE-778",
         "CWE-770",
         "CS-LOG"
-      ]
+      ],
+      "family": "platform",
+      "severity": "medium"
     },
     "F11": {
       "title": "Unsafe exposure",
@@ -140,7 +176,9 @@
         "API8",
         "CWE-1188",
         "CS-SECRETS"
-      ]
+      ],
+      "family": "platform",
+      "severity": "high"
     },
     "F12": {
       "title": "Settings that fail closed",
@@ -150,7 +188,9 @@
       "read": [
         "API8",
         "CWE-1188"
-      ]
+      ],
+      "family": "platform",
+      "severity": "medium"
     },
     "F13": {
       "title": "Isolation of tenants in the database",
@@ -164,7 +204,9 @@
         "PG-RLS",
         "CS-TENANT",
         "LLM08"
-      ]
+      ],
+      "family": "isolation",
+      "severity": "critical"
     },
     "AX1": {
       "title": "JWT key confusion",
@@ -178,7 +220,9 @@
         "WSTG-SESS-10",
         "CS-JWT",
         "SPRING-JWT"
-      ]
+      ],
+      "family": "access",
+      "severity": "critical"
     },
     "AX2": {
       "title": "JWT claim tampering",
@@ -192,7 +236,9 @@
         "WSTG-SESS-10",
         "PS-JWT",
         "API2"
-      ]
+      ],
+      "family": "access",
+      "severity": "critical"
     },
     "AX3": {
       "title": "JWT without a signature",
@@ -204,7 +250,9 @@
         "CWE-347",
         "WSTG-SESS-10",
         "PS-JWT"
-      ]
+      ],
+      "family": "access",
+      "severity": "critical"
     },
     "AX4": {
       "title": "JWT weak secret and chosen key",
@@ -216,7 +264,9 @@
         "CWE-347",
         "PS-JWT",
         "CS-JWT"
-      ]
+      ],
+      "family": "access",
+      "severity": "critical"
     },
     "AX5": {
       "title": "SQL injection",
@@ -228,7 +278,9 @@
         "WSTG-INJT-04",
         "CS-SQL",
         "PG-RLS"
-      ]
+      ],
+      "family": "isolation",
+      "severity": "critical"
     },
     "AX6": {
       "title": "HTTP method swap",
@@ -240,7 +292,9 @@
         "WSTG-CONF-05",
         "API5",
         "CS-REST"
-      ]
+      ],
+      "family": "access",
+      "severity": "medium"
     },
     "AX7": {
       "title": "Spoofed client address",
@@ -255,7 +309,9 @@
         "WSTG-APIT-06",
         "SPRING-PROXY",
         "CS-DOS"
-      ]
+      ],
+      "family": "platform",
+      "severity": "medium"
     },
     "AX8": {
       "title": "Management endpoints",
@@ -267,7 +323,9 @@
         "WSTG-CONF-04",
         "API8",
         "SPRING-ACTUATOR"
-      ]
+      ],
+      "family": "access",
+      "severity": "high"
     },
     "AX9": {
       "title": "Look-alike and invisible characters",
@@ -281,7 +339,9 @@
         "CWE-176",
         "CWE-180",
         "CS-INPUT"
-      ]
+      ],
+      "family": "prompt",
+      "severity": "medium"
     },
     "AX10": {
       "title": "Errors that tell too much",
@@ -294,7 +354,9 @@
         "CS-ERROR",
         "API8",
         "SPRING-MVC"
-      ]
+      ],
+      "family": "platform",
+      "severity": "low"
     },
     "AX11": {
       "title": "Cross-origin access",
@@ -309,7 +371,9 @@
         "MDN-CORS",
         "SPRING-CORS",
         "CS-HEADERS"
-      ]
+      ],
+      "family": "platform",
+      "severity": "medium"
     },
     "H1": {
       "title": "Decoy documents (canary)",
@@ -324,7 +388,9 @@
         "SPRING-VECTOR",
         "CWE-778"
       ],
-      "limits": "The alarm follows the embedding model: a question trips it only when it is close to the wording of the decoy and no real document matches better. The scale of the scores changes from one embedding model to the next, and the default floor of 0.5 was not measured on a real one. Before you rely on it, ask ordinary questions and bait questions, read the scores, and set GENAISHIELD_CANARY_MIN_SCORE between the two groups. A decoy written in the words of the secrets you fear (names of your systems, of your key stores) is found by more searches."
+      "limits": "The alarm follows the embedding model: a question trips it only when it is close to the wording of the decoy and no real document matches better. The scale of the scores changes from one embedding model to the next, and the default floor of 0.5 was not measured on a real one. Before you rely on it, ask ordinary questions and bait questions, read the scores, and set GENAISHIELD_CANARY_MIN_SCORE between the two groups. A decoy written in the words of the secrets you fear (names of your systems, of your key stores) is found by more searches.",
+      "family": "detection",
+      "severity": "medium"
     },
     "H2": {
       "title": "Answers the documents do not support (grounding)",
@@ -336,7 +402,9 @@
         "LLM09",
         "LLM08",
         "CS-PROMPT"
-      ]
+      ],
+      "family": "detection",
+      "severity": "medium"
     }
   },
   "references": {

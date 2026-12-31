@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* The theme variables (--lab-*) are written by src/lib/theme.ts before the first paint. */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background-color: rgb(var(--lab-bg));
+  color: rgb(var(--lab-ink));
+  font-family: theme("fontFamily.sans");
+  font-size: 0.875rem;
+  -webkit-font-smoothing: antialiased;
+}
+/* Numbers line up in tables, meters and counters. */
+.tabular-nums, table { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid rgb(var(--lab-ink)); outline-offset: 1px; }
+::selection { background: rgb(var(--lab-muted) / 0.35); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--lab-border)); }
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--lab-muted)); }
+input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.6; }

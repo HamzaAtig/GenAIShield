@@ -1,0 +1,92 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { get } from "./api";
+import { rank } from "./posture";
+import { usePrefs } from "./prefs";
+import type { GuideGroup, Guides, Lang, Limit, Severity, Verdict } from "./types";
+
+/** The guide of the lab, read in the language of the interface. English fills what French lacks. */
+export interface Guide {
+  ready: boolean;
+  failed: boolean;
+  group: (tag: string) => GuideGroup & { family: string; severity: Severity; read: string[] };
+  check: (name: string) => string;
+  family: (key: string) => string;
+  families: string[];
+  severityText: (severity: Severity) => string;
+  reference: (id: string) => { title: string; url: string } | undefined;
+  references: { id: string; title: string; url: string; usedBy: string[] }[];
+}
+
+const Context = createContext<Guide | null>(null);
+
+export function buildGuide(guides: Guides | null, lang: Lang, failed = false): Guide {
+  const en = guides?.en;
+  const local = guides ? guides[lang] : undefined;
+  const group = (tag: string) => {
+    const base = en?.groups[tag];
+    const text = local?.groups[tag] ?? base;
+    return {
+      title: text?.title ?? base?.title ?? tag,
+      attack: text?.attack ?? base?.attack ?? "",
+      control: text?.control ?? base?.control ?? "",
+      fix: text?.fix ?? base?.fix ?? "",
+      limits: text?.limits ?? base?.limits,
+      family: base?.family ?? "platform",
+      severity: (base?.severity ?? "medium") as Severity,
+      read: base?.read ?? [],
+    };
+  };
+  const tags = Object.keys(en?.groups ?? {});
+  return {
+    ready: Boolean(guides),
+    failed,
+    group,
+    check: (name) => (lang === "en" ? name : local?.checks?.[name] ?? name),
+    family: (key) => local?.families[key] ?? en?.families[key] ?? key,
+    families: Object.keys(en?.families ?? {}),
+    severityText: (severity) => local?.severities[severity] ?? en?.severities[severity] ?? "",
+    reference: (id) => en?.references?.[id],
+    references: Object.entries(en?.references ?? {}).map(([id, ref]) => ({
+      id, ...ref, usedBy: tags.filter((tag) => en?.groups[tag].read?.includes(id)).map((tag) => group(tag).title),
+    })),
+  };
+}
+
+export function GuideProvider({ children }: { children: ReactNode }) {
+  const { lang } = usePrefs();
+  const [guides, setGuides] = useState<Guides | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    get<Guides>("/api/guide").then(setGuides).catch(() => setFailed(true));
+  }, []);
+  const guide = useMemo(() => buildGuide(guides, lang, failed), [guides, lang, failed]);
+  return <Context.Provider value={guide}>{children}</Context.Provider>;
+}
+
+export function useGuide(): Guide {
+  const guide = useContext(Context);
+  if (!guide) throw new Error("useGuide needs GuideProvider");
+  return guide;
+}
+
+export interface FamilyRow { key: string; title: string; held: number; total: number; failed: number; limits: number; worst: Severity }
+
+/** One row per family of attack: what held, what failed, and how bad a failure there is. */
+export function byFamily(guide: Guide, verdicts: Verdict[], limits: Limit[]): FamilyRow[] {
+  return guide.families.map((key) => {
+    const mine = verdicts.filter((v) => guide.group(v.finding).family === key);
+    const failed = mine.filter((v) => !v.ok);
+    const severities = (failed.length ? failed : mine).map((v) => guide.group(v.finding).severity);
+    const worst = severities.sort((a, b) => rank(b) - rank(a))[0] ?? "medium";
+    return {
+      key, title: guide.family(key), total: mine.length, held: mine.length - failed.length, failed: failed.length,
+      limits: limits.filter((m) => !m.held && guide.group(m.finding).family === key).length, worst,
+    };
+  }).filter((row) => row.total > 0);
+}
+
+/** Failed checks, the most severe first. */
+export function bySeverity(guide: Guide, verdicts: Verdict[]): Verdict[] {
+  return verdicts.filter((v) => !v.ok)
+    .sort((a, b) => rank(guide.group(b.finding).severity) - rank(guide.group(a.finding).severity));
+}

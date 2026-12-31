@@ -8,6 +8,8 @@
 #   key       ask for the model key and store it in the machine (not for a local model)
 #   attack    start ARTEX and open its panel on http://localhost:8787
 #   probes    run the fixed battery of checks against the target, verdicts in lab/results/
+#   run       the whole cycle in one command: new campaign from the last commit, battery, machine off
+#   console   open the web console on this Mac: start a run, read the results and their history
 #   report    write the measures in lab/results/
 #   stop      turn the machine off
 #   reset     delete the campaign: machine, key and traces. The prepared machine stays
@@ -214,9 +216,41 @@ report() {
   cat "$out"; echo "Written: lab/$out"
 }
 
+run() {
+  # Each step is announced on its own line: the console reads these lines to show the progress.
+  local result=0 head; head="$(git -C "$REPO" rev-parse --short HEAD)"
+  trap 'stop >/dev/null 2>&1 || true' EXIT   # whatever fails, the machine does not stay on
+  echo "== step reset";   reset
+  if [ -f "$VM/prepared" ] && [ "$(cat "$VM/prepared")" = "$head" ]; then
+    echo "== step prepare"; echo "Images already built from commit $head"
+  else
+    echo "== step prepare"; prepare
+  fi
+  echo "== step start";   start
+  echo "== step probes";  probes || result=$?
+  echo "== step stop";    stop
+  trap - EXIT
+  echo "== done $result"
+  return $result
+}
+
+console() {
+  # The pages are built once, and again when their sources change. The server itself needs Python only.
+  local web="$LAB/console/web"
+  if [ ! -f "$web/dist/index.html" ] \
+     || [ -n "$(find "$web/src" "$web/index.html" "$web/package.json" -newer "$web/dist/index.html" -print -quit)" ]; then
+    command -v npm >/dev/null || die "The console needs Node.js once, to build its pages"
+    echo "Building the pages of the console"
+    (cd "$web" && npm install --no-audit --no-fund --silent && npm run build --silent) \
+      || die "The pages of the console did not build"
+  fi
+  exec python3 -I "$LAB/console/server.py" "$@"
+}
+
 reset() { stop; rm -f "$VM/campaign.qcow2" "$VM/closed" "$VM/vars.fd" "$VM/known_hosts"; echo "Campaign deleted"; }
 
 case "${1:-}" in
-  machine|isolation|prepare|start|models|key|attack|probes|report|stop|reset) "$1" ;;
-  *) sed -n '3,13p' "$0" >&2; exit 2 ;;
+  machine|isolation|prepare|start|models|key|attack|probes|report|stop|reset|run) "$1" ;;
+  console) shift; console "$@" ;;
+  *) sed -n '3,15p' "$0" >&2; exit 2 ;;
 esac
