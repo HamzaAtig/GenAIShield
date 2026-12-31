@@ -591,8 +591,37 @@ two_mebibytes() { # port
     -F "file=@$F/two-mebibytes.txt;type=text/plain" "http://localhost:$1/api/v1/ingest"
 }
 expect_burst "ingest, 2 MiB: java stops at 1 MiB, go at the stated 10 MiB" "java $(two_mebibytes 8080) go $(two_mebibytes 8090)" "java 413 go 200" || fail=1
+
+# Documents the screening flags. Nobody wrote them here: they are the vectors the reference rules
+# computed (scripts/ScreeningDump.java), one for each set of categories. Each is sent to a tenant
+# that keeps a flagged document and to one that refuses it. The quota is per minute: wait it out.
+# The gate stored the 2 MiB document above: its rows must not be read as left by the next upload.
 docker exec gshield-parity-pg psql -q -U genaishield -d genaishield -c 'DELETE FROM vector_store' >/dev/null
-TOKEN="$OPS" metrics_compare "metrics, after ingestion" "signals_total{signal=POISONED_DOCUMENT} 2" || fail=1
+sleep 62
+FLAGGED=0
+while IFS=$'\t' read -r number categories; do
+  [[ -n "$number" ]] || continue
+  FLAGGED=$((FLAGGED + 1))
+  upload "ingest, flagged ($categories), kept"    "$ALICE" -F "file=@$F/flagged-$number.txt;type=text/plain" || fail=1
+  upload "ingest, flagged ($categories), refused" "$BOB"   -F "file=@$F/flagged-$number.txt;type=text/plain" || fail=1
+done < <(python3 -I - "$GO_DIR/internal/screen/testdata/reference.tsv" "$F" <<'PICK'
+import base64, sys
+seen = {}
+for line in open(sys.argv[1], encoding="ascii"):
+    fields = line.rstrip("\n").split("\t")
+    text, categories = base64.b64decode(fields[0]), fields[8]
+    if not categories or categories in seen or not 8 <= len(text) <= 4000 or b"\0" in text:
+        continue
+    seen[categories] = text
+for number, (categories, text) in enumerate(sorted(seen.items())):
+    with open(f"{sys.argv[2]}/flagged-{number}.txt", "wb") as f:
+        f.write(text)
+    print(f"{number}\t{categories}")
+PICK
+)
+if [[ $FLAGGED -lt 8 ]]; then echo "FAIL only $FLAGGED sets of categories were sent"; fail=1; fi
+docker exec gshield-parity-pg psql -q -U genaishield -d genaishield -c 'DELETE FROM vector_store' >/dev/null
+TOKEN="$OPS" metrics_compare "metrics, after ingestion" "signals_total{signal=POISONED_DOCUMENT} $((2 + 2 * FLAGGED))" || fail=1
 echo "requests the provider of vectors got: $(sort "$OUT/embedder.log" | uniq -c | tr '\n' ' ')"
 # The reference must not have reached the real API of a provider: every embedding is local.
 if grep -q -E "api\.mistral\.ai|Invalid API Key" "$OUT/java.log"; then echo "FAIL the reference called a provider outside this machine"; fail=1; fi
