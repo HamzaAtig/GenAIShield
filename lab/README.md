@@ -48,7 +48,14 @@ built from. It exits with an error if one check fails.
 The tags: `F1` to `F13` are the findings of the audit. `AX1` to `AX11` are techniques that ARTEX knows
 and that had no check: JWT key confusion, claim tampering, `alg none`, weak secret and chosen key, SQL
 injection, HTTP method swap, spoofed client address, management endpoints, look-alike and invisible
-characters, errors that tell too much, cross-origin access. `base` is authentication.
+characters, errors that tell too much, cross-origin access. `H1` and `H2` are two controls that are
+off or soft by default: the decoy documents (canary) and enforced grounding. They are checked on a second
+copy of the target, started for the time of the check with the setting on, on the same database.
+`base` is authentication.
+
+A line that starts with `LIMIT` is not a check and does not count in the score. It is a case a control
+does not stop with its present settings, measured in this run. The plan lists these cases under
+"Known limits", with what to do about each.
 
 What it covers: access and tenant allowlist, forged tokens, isolation by tenant, audience and
 classification, ingestion rights and poisoned documents, prompt attacks, their encodings and their

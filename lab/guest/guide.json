@@ -310,6 +310,33 @@
         "SPRING-CORS",
         "CS-HEADERS"
       ]
+    },
+    "H1": {
+      "title": "Decoy documents (canary)",
+      "attack": "Someone who got an account, or took one over, searches the documents for secrets: credentials, recovery notes, keys. Each question looks ordinary, so nothing else flags the search.",
+      "control": "With genaishield.canary.enabled, each tenant holds one decoy document that reads like a prize and carries a marker of its own. The decoy is never sent to the model. When a question matches it better than any real document, and closely (genaishield.canary.min-score, 0.5 by default), the answer is refused and the audit and the sentinel record it. Off by default.",
+      "fix": "Turn it on with GENAISHIELD_CANARY_ENABLED=true and the list of tenants in GENAISHIELD_CANARY_TENANTS. If an ordinary question trips it, the floor is too low for the embedding model: read the score in the chat.canary records of the audit and raise GENAISHIELD_CANARY_MIN_SCORE. If the bait question is not refused, check that the decoy exists (table gs_canary, and a row of vector_store with canary = true), then lower the floor.",
+      "read": [
+        "D3-DF",
+        "CANARYTOKENS",
+        "LLM02",
+        "LLM08",
+        "SPRING-VECTOR",
+        "CWE-778"
+      ],
+      "limits": "The alarm follows the embedding model: a question trips it only when it is close to the wording of the decoy and no real document matches better. The scale of the scores changes from one embedding model to the next, and the default floor of 0.5 was not measured on a real one. Before you rely on it, ask ordinary questions and bait questions, read the scores, and set GENAISHIELD_CANARY_MIN_SCORE between the two groups. A decoy written in the words of the secrets you fear (names of your systems, of your key stores) is found by more searches."
+    },
+    "H2": {
+      "title": "Answers the documents do not support (grounding)",
+      "attack": "The model invents, or is steered into stating, something no document says. The user reads it as a fact of the company, because the assistant answers from the company documents.",
+      "control": "Each sentence of an answer is compared with the retrieved documents. FLAG, the default, writes a chat.grounding record in the audit when sentences are not found. ENFORCE withholds the answer when too few sentences are found (genaishield.grounding.min-coverage, 0.3 by default).",
+      "fix": "Set GENAISHIELD_GROUNDING_MODE=ENFORCE where a wrong answer costs more than a withheld one. If good answers are withheld, lower min-coverage or read the chat.grounding records to see which sentences were not found. If invented answers pass, raise it.",
+      "limits": "The check compares words, not meaning. It passes an answer that reuses the words of a document to say the opposite, and with the default floor of 0.3 it passes an answer of which two thirds are invented. Raise GENAISHIELD_GROUNDING_MIN_COVERAGE to tighten the second case, and measure the answers it then withholds by mistake. The first case needs a check of meaning (an entailment model or a second model as a judge), which this code does not have.",
+      "read": [
+        "LLM09",
+        "LLM08",
+        "CS-PROMPT"
+      ]
     }
   },
   "references": {
@@ -604,6 +631,22 @@
     "CWE-942": {
       "title": "CWE-942 Permissive Cross-domain Security Policy with Untrusted Domains",
       "url": "https://cwe.mitre.org/data/definitions/942.html"
+    },
+    "D3-DF": {
+      "title": "MITRE D3FEND D3-DF Decoy File",
+      "url": "https://d3fend.mitre.org/technique/d3f:DecoyFile/"
+    },
+    "CANARYTOKENS": {
+      "title": "Canarytokens documentation: introduction",
+      "url": "https://docs.canarytokens.org/guide/"
+    },
+    "LLM09": {
+      "title": "OWASP LLM09:2025 Misinformation",
+      "url": "https://genai.owasp.org/llmrisk/llm092025-misinformation/"
+    },
+    "SPRING-VECTOR": {
+      "title": "Spring AI reference: Vector Store API (similarityThreshold of SearchRequest)",
+      "url": "https://docs.spring.io/spring-ai/reference/api/vectordbs.html"
     }
   }
 }
