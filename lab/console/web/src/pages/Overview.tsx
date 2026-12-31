@@ -51,7 +51,7 @@ export default function Overview() {
           </div>
           <p className="mt-1 text-lab-ink2">{t(`posture.${posture}.text`)}</p>
         </div>
-        <Stat label={t("overview.controls")} value={<>{run.passed}<span className="text-base text-lab-muted font-normal"> {t("common.of")} {run.total}</span></>} />
+        <Stat label={t("overview.controls")} value={run.passed} hint={`${t("common.of")} ${run.total}`} />
         <Stat label={t("overview.tofix")} value={run.failed} />
         <Stat label={t("overview.limits")} value={openLimits.length} hint={t("overview.limits.hint")} />
       </div>
