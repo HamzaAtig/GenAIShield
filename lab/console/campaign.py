@@ -13,10 +13,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)        # this program is started with -I: its own folder is not on the path
 
-from engine import core, identity  # noqa: E402,F401  (importing a layer registers its checks)
+from engine import core, discover, identity  # noqa: E402,F401  (importing a layer registers its checks)
 
 STEPS = ("scope", "discover", "checks", "report")
-LAYERS = ("identity",)
+# survey is always played: it is the read-only fingerprinting that fills the stack for the rest.
+ALWAYS = ("survey",)
+LAYERS = ("survey", "identity")
 
 
 def guide():
@@ -71,7 +73,8 @@ def main():
         raise SystemExit(__doc__)
     targets_path, target_id, results = args[:3]
     options = dict(zip(args[3::2], args[4::2]))
-    layers = [layer for layer in options.get("--layers", "identity").split(",") if layer in LAYERS]
+    chosen = [layer for layer in options.get("--layers", "identity").split(",") if layer in LAYERS]
+    layers = [layer for layer in LAYERS if layer in ALWAYS or layer in chosen]
     steering = options.get("--steering", "self")
     target = next((t for t in core.read_json(targets_path) if t.get("id") == target_id), None)
     if target is None:

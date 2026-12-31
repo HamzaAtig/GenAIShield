@@ -71,6 +71,9 @@ def guides():
     en["references"].update(more["references"])
     en["layers"] = {layer: text["en"] for layer, text in more["layers"].items()}
     fr["layers"] = {layer: text["fr"] for layer, text in more["layers"].items()}
+    # The campaign adds a survey family (read-only fingerprinting and what it reveals).
+    en.setdefault("families", {})["survey"] = "Survey and disclosure"
+    fr.setdefault("families", {})["survey"] = "Reconnaissance et fuite d'information"
     for tag, group in more["groups"].items():
         for lang, into in (("en", en), ("fr", fr)):
             texts = {field: group[field][lang] for field in ("title", "goal", "how", "attack", "control", "fix", "limits")

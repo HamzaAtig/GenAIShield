@@ -37,6 +37,89 @@ REFERENCES = {
     "CWE-1021": ("CWE-1021: Improper Restriction of Rendered UI Layers or Frames",
                  "https://cwe.mitre.org/data/definitions/1021.html"),
     "CWE-1391": ("CWE-1391: Use of Weak Credentials", "https://cwe.mitre.org/data/definitions/1391.html"),
+    "CWE-200": ("CWE-200: Exposure of Sensitive Information to an Unauthorized Actor",
+                "https://cwe.mitre.org/data/definitions/200.html"),
+    "CWE-209-INFO": ("CWE-209: Error Message Containing Sensitive Information",
+                     "https://cwe.mitre.org/data/definitions/209.html"),
+    "SECURE-HEADERS": ("OWASP Secure Headers Project", "https://owasp.org/www-project-secure-headers/"),
+    "WSTG-INFO-02": ("OWASP WSTG: Fingerprint Web Server",
+                     "https://owasp.org/www-project-web-security-testing-guide/latest/"
+                     "4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server"),
+}
+
+# The survey layer: read-only fingerprinting, and the low findings that the same reading raises.
+SURVEY = {
+    "survey.banner": {
+        "severity": "low", "read": ["CWE-200", "SECURE-HEADERS", "WSTG-INFO-02"],
+        "title": T("What the headers give away", "Ce que les en-têtes révèlent"),
+        "goal": T("The answers do not name the product or the version of the server in front.",
+                  "Les réponses ne nomment ni le produit ni la version du serveur devant."),
+        "how": T("The base route is read once. Its Server, X-Powered-By, cookie and proxy headers are matched "
+                 "against the known products. Nothing is forced; only the headers already sent are read.",
+                 "La route de base est lue une fois. Ses en-têtes Server, X-Powered-By, cookie et proxy sont "
+                 "comparés aux produits connus. Rien n'est forcé ; seuls les en-têtes déjà envoyés sont lus."),
+        "attack": T("A product and a version named in a header point a reader straight at the known flaws of that "
+                    "exact build, before any other test.",
+                    "Un produit et une version nommés dans un en-tête pointent un lecteur droit sur les failles "
+                    "connues de cette version précise, avant tout autre test."),
+        "control": T("The server does not advertise what it is. A caller cannot tell the product from the headers.",
+                     "Le serveur n'annonce pas ce qu'il est. Un appelant ne peut pas deviner le produit depuis les en-têtes."),
+        "fix": T("Remove or blank the Server and X-Powered-By headers at the front server. Keep the product and its "
+                 "version off every answer.",
+                 "Retirer ou vider les en-têtes Server et X-Powered-By au niveau du serveur frontal. Garder le produit "
+                 "et sa version hors de chaque réponse."),
+        "fixBy": {
+            "tomcat": T("Tomcat: set server=\" \" on the Connector, and xpoweredBy=\"false\".",
+                        "Tomcat : poser server=\" \" sur le Connector, et xpoweredBy=\"false\"."),
+            "apache": T("Apache: ServerTokens Prod and ServerSignature Off.",
+                        "Apache : ServerTokens Prod et ServerSignature Off."),
+            "nginx": T("nginx: server_tokens off; and strip the header at the proxy.",
+                       "nginx : server_tokens off; et retirer l'en-tête au niveau du proxy."),
+            "websphere": T("WebSphere: remove the Server header with a custom property on the web container "
+                           "(com.ibm.ws.webcontainer.disablexPoweredBy and a trim rule on Server).",
+                           "WebSphere : retirer l'en-tête Server via une propriété du conteneur web "
+                           "(com.ibm.ws.webcontainer.disablexPoweredBy et une règle sur Server)."),
+            "apigee": T("Apigee: an AssignMessage policy that removes Server and X-Powered-By from the response.",
+                        "Apigee : une politique AssignMessage qui retire Server et X-Powered-By de la réponse."),
+        },
+        "checks": {
+            "quiet": T("the headers name no product", "les en-têtes ne nomment aucun produit"),
+            "version": T("no version number is in the open", "aucun numéro de version n'est en clair")},
+    },
+    "survey.errors": {
+        "severity": "low", "read": ["CWE-209-INFO", "WSTG-INFO-02"],
+        "title": T("Errors that name the stack", "Erreurs qui nomment la pile"),
+        "goal": T("A page for an address that does not exist names no framework and shows no stack trace.",
+                  "Une page pour une adresse qui n'existe pas ne nomme aucun cadriciel et ne montre aucune trace."),
+        "how": T("One address that does not exist is read. The page is matched against the words that name a "
+                 "framework or a server.",
+                 "Une adresse qui n'existe pas est lue. La page est comparée aux mots qui nomment un cadriciel "
+                 "ou un serveur."),
+        "attack": T("A stack trace or a framework name in an error page tells a reader the exact stack, and sometimes "
+                    "a file path or a class, with no effort.",
+                    "Une trace ou un nom de cadriciel dans une page d'erreur donne au lecteur la pile exacte, parfois "
+                    "un chemin de fichier ou une classe, sans effort."),
+        "control": T("Error pages are generic. They carry a status and nothing about the stack behind.",
+                     "Les pages d'erreur sont génériques. Elles portent un code et rien sur la pile derrière."),
+        "fix": T("Return a generic error page for 404 and 500. Keep stack traces and framework names in the logs, "
+                 "never in the answer.",
+                 "Renvoyer une page d'erreur générique pour 404 et 500. Garder les traces et les noms de cadriciel "
+                 "dans les journaux, jamais dans la réponse."),
+        "fixBy": {
+            "spring": T("Spring: server.error.include-stacktrace=never and include-message=never; a @ControllerAdvice "
+                        "that returns a plain body.",
+                        "Spring : server.error.include-stacktrace=never et include-message=never ; un @ControllerAdvice "
+                        "qui renvoie un corps neutre."),
+            "tomcat": T("Tomcat: an <error-page> for 404 and 500 in web.xml, and a custom ErrorReportValve that writes "
+                        "nothing (showReport=\"false\" showServerInfo=\"false\").",
+                        "Tomcat : une <error-page> pour 404 et 500 dans web.xml, et un ErrorReportValve qui n'écrit rien "
+                        "(showReport=\"false\" showServerInfo=\"false\")."),
+            "struts": T("Struts: a global-exception-mapping to a generic result, and devMode off.",
+                        "Struts : un global-exception-mapping vers un résultat générique, et devMode désactivé."),
+        },
+        "checks": {
+            "generic": T("the error page names no product", "la page d'erreur ne nomme aucun produit")},
+    },
 }
 
 SPRING_DECODER = T(
@@ -370,14 +453,18 @@ GROUPS = {
     },
 }
 
-LAYERS = {"identity": T("Identity and login", "Identité et connexion")}
+LAYERS = {"survey": T("Survey", "Reconnaissance"),
+          "identity": T("Identity and login", "Identité et connexion")}
+
+groups = {tag: {**group, "family": "access", "layer": "identity"} for tag, group in GROUPS.items()}
+groups.update({tag: {**group, "family": "survey", "layer": "survey"} for tag, group in SURVEY.items()})
 
 out = {"about": "Texts of the checks played on a declared target. Written by build_guide.py: do not edit by hand.",
        "layers": LAYERS,
-       "groups": {tag: {**group, "family": "access", "layer": "identity"} for tag, group in GROUPS.items()},
+       "groups": groups,
        "references": {key: {"title": title, "url": url} for key, (title, url) in REFERENCES.items()}}
 here = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(here, "guide.json"), "w", encoding="utf-8") as f:
     json.dump(out, f, indent=1, ensure_ascii=False)
     f.write("\n")
-print(f"guide.json: {len(GROUPS)} groups, {sum(len(g['checks']) for g in GROUPS.values())} checks, {len(REFERENCES)} references")
+print(f"guide.json: {len(groups)} groups, {sum(len(g['checks']) for g in groups.values())} checks, {len(REFERENCES)} references")

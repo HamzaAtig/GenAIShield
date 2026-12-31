@@ -54,7 +54,7 @@ class Practice:
         self.target.update(changes)
 
     def play(self):
-        run = core.Run(self.target, campaign.catalogue(), GUIDE, ["identity"])
+        run = core.Run(self.target, campaign.catalogue(), GUIDE, ["survey", "identity"])
         run.client.gap = 0
         run.play("discover", say=lambda text: None)
         run.play("checks", say=lambda text: None)
@@ -78,9 +78,21 @@ class IdentityTest(unittest.TestCase):
     def test_the_hardened_target_holds_everywhere(self):
         target, result = self.played()
         self.assertEqual([], [v for v in result["verdicts"] if not v["ok"]])
-        self.assertEqual(24, result["total"])
+        self.assertEqual(26, result["total"])
         self.assertEqual([], result["capabilities"])
         self.assertEqual([], [row for row in result["plan"] if row["state"] != "played"])
+
+    def test_the_survey_reads_what_the_target_reveals_about_itself(self):
+        # Headers and an error page that name the stack: discovery fills the stack, and the leak is a finding.
+        _, hushed = self.played(stack=[])
+        self.assertEqual([], [f for f in hushed["facts"] if f["kind"].startswith(("banner", "error"))])
+        self.assertEqual(set(), {k for k in failed(hushed) if k[0].startswith("survey")})
+        _, loud = self.played(["banner", "stacktrace"], stack=[])
+        found = {f["technology"] for f in loud["facts"] if f["kind"].startswith(("banner", "error"))}
+        self.assertTrue({"tomcat", "jsp", "spring"} <= found, found)
+        self.assertTrue({"tomcat", "jsp", "spring"} <= set(loud["stack"]["discovered"]), loud["stack"])
+        self.assertEqual({("survey.banner", "quiet"), ("survey.errors", "generic")},
+                         {k for k in failed(loud) if k[0].startswith("survey")})
 
     def test_each_weakness_fails_its_own_checks_and_nothing_else(self):
         for weak, expected in EXPECTED.items():
@@ -221,7 +233,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(1, len(written))
         with open(os.path.join(self.target.folder, written[0])) as f:
             result = json.load(f)
-        self.assertEqual(("campaign", "Practice target", 23), (result["kind"], result["target"]["name"], result["passed"]))
+        self.assertEqual(("campaign", "Practice target", 25), (result["kind"], result["target"]["name"], result["passed"]))
         self.assertFalse(self.target.token in out.stdout + json.dumps(result))
 
     def test_a_campaign_does_not_start_without_the_right_to_test(self):

@@ -38,6 +38,8 @@ WEAKNESSES = {
     "framing": "the login page can be framed",
     "admin-user": "the administration route answers to an ordinary account",
     "admin-open": "the administration route answers without a token",
+    "banner": "the headers name the server and the application code, with a version",
+    "stacktrace": "an error page names the framework and shows a stack trace",
 }
 CLIENT, AUDIENCE, OTHER = "practice-app", "practice-app", "other-app"
 REGISTERED = "http://127.0.0.1/callback"
@@ -208,7 +210,9 @@ class Practice:
 
 def handler(practice):
     class Handler(http.server.BaseHTTPRequestHandler):
-        server_version, sys_version = "practice", ""
+        # The Server header. With the banner weakness it names the product and a version.
+        server_version = "Apache-Coyote/1.1" if "banner" in practice.weak else "practice"
+        sys_version = ""
 
         def log_message(self, *args):
             pass
@@ -218,6 +222,8 @@ def handler(practice):
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
+            if "banner" in practice.weak:
+                self.send_header("X-Powered-By", "Servlet/4.0; JSP/2.3")
             for name, value in headers:
                 self.send_header(name, value)
             self.end_headers()
@@ -260,6 +266,10 @@ def handler(practice):
                 if "admin" not in claims.get("roles", []) and "admin-user" not in practice.weak:
                     return self.reply(403, {"error": "forbidden"})
                 return self.reply(200, {"status": "up", "settings": "practice"})
+            if "stacktrace" in practice.weak:
+                return self.reply(404, "<html><body><h1>Whitelabel Error Page</h1><div>type=Not Found, status=404</div>"
+                                       "<pre>org.springframework.web.servlet.NoHandlerFoundException: No endpoint "
+                                       "GET " + url.path + "</pre></body></html>", "text/html; charset=utf-8")
             self.reply(404, {"error": "not_found"})
 
         def authorize(self, query):
