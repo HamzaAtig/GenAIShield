@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, ExternalLink } from "lucide-react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ArrowRight, ExternalLink, RotateCcw } from "lucide-react";
+import { post } from "../lib/api";
 import { usePrefs, type Role } from "../lib/prefs";
 import { byFamily, bySeverity, useGuide, type Guide } from "../lib/guide";
 import { useData } from "../lib/useData";
@@ -50,6 +51,25 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <dt className="text-xs text-lab-muted md:pt-0.5">{label}</dt>
       <dd className="text-lab-ink2 min-w-0 break-words">{children}</dd>
     </div>
+  );
+}
+
+/** The entries of ISO/IEC 27002, DORA, OWASP and MITRE a group answers to. */
+function Frameworks({ guide, tag }: { guide: Guide; tag: string }) {
+  const { t } = usePrefs();
+  const entries = guide.frameworks(tag);
+  if (!entries.length) return null;
+  return (
+    <Field label={t("team.frameworks")}>
+      <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
+        {entries.map((e) => (
+          <li key={e.framework + e.id}>
+            <a href={e.url} target="_blank" rel="noreferrer noopener" title={`${e.framework}: ${e.title}`}
+               className="text-lab-ink2 underline decoration-lab-border hover:text-lab-ink">{e.label}</a>
+          </li>
+        ))}
+      </ul>
+    </Field>
   );
 }
 
@@ -309,6 +329,7 @@ function Architect({ run, guide }: { run: RunDetail; guide: Guide }) {
                           </Field>
                         )}
                         <Field label={t("team.read")}><References guide={guide} tag={tag} /></Field>
+                        <Frameworks guide={guide} tag={tag} />
                       </dl>
                     </div>
                   </details>
@@ -355,6 +376,7 @@ function Team({ run, guide }: { run: RunDetail; guide: Guide }) {
                     )}
                     {run.campaign && <Field label={t("team.proof")}><Exchanges ids={v.evidence} evidence={evidence} /></Field>}
                     <Field label={t("team.read")}><References guide={guide} tag={v.finding} /></Field>
+                    <Frameworks guide={guide} tag={v.finding} />
                   </dl>
                 </li>
               );
@@ -380,6 +402,7 @@ function Team({ run, guide }: { run: RunDetail; guide: Guide }) {
                     <Field label={t("team.fix")}><span className="text-lab-ink">{group.limits ?? group.fix}</span></Field>
                     {run.campaign && <Field label={t("team.proof")}><Exchanges ids={m.evidence} evidence={evidence} /></Field>}
                     <Field label={t("team.read")}><References guide={guide} tag={m.finding} /></Field>
+                    <Frameworks guide={guide} tag={m.finding} />
                   </dl>
                 </li>
               );
@@ -396,6 +419,22 @@ export default function RunReport() {
   const { t, lang, role, setRole } = usePrefs();
   const guide = useGuide();
   const { data: run, error, reload } = useData<RunDetail>(id ? `/api/runs/${id}` : null);
+  const navigate = useNavigate();
+  const [replaying, setReplaying] = useState(false);
+  const [refused, setRefused] = useState(false);
+  // Plays again the checks that failed in this campaign, on the same target, then shows the run in progress.
+  const replay = async () => {
+    if (!run?.target) return;
+    setReplaying(true);
+    setRefused(false);
+    try {
+      await post("/api/launch", { mode: "campaign", target: run.target.id, retestOf: run.id });
+      navigate("/launch");
+    } catch {
+      setRefused(true);
+      setReplaying(false);
+    }
+  };
 
   if (error === 404) return <Notice tone="warn">{t("run.notfound")}</Notice>;
   if (error !== null) return <Failed onRetry={reload} />;
@@ -406,7 +445,11 @@ export default function RunReport() {
       <PageHeader title={t("run.title", { date: dateTime(run.at, lang) })}>
         {run.previous && <Link to={`/runs/${run.previous.id}`}><Button><ArrowLeft size={14} aria-hidden="true" />{t("run.previous")}</Button></Link>}
         {run.next && <Link to={`/runs/${run.next}`}><Button>{t("run.next")}<ArrowRight size={14} aria-hidden="true" /></Button></Link>}
+        {run.campaign && run.target && run.failed > 0 && (
+          <Button onClick={replay} disabled={replaying}><RotateCcw size={14} aria-hidden="true" />{t("run.retest")}</Button>
+        )}
       </PageHeader>
+      {refused && <Notice tone="warn">{t("run.retest.refused")}</Notice>}
 
       <dl className="mb-4 bg-lab-surface border border-lab-border rounded-md px-4 py-3 space-y-1.5">
         {run.campaign ? <>
@@ -414,12 +457,27 @@ export default function RunReport() {
           <Field label={t("context.layers")}>{run.campaign.layers.map((layer) => guide.layer(layer)).join(", ")}</Field>
           <Field label={t("draft.steering")}>{t(run.campaign.steering === "human" ? "steer.hitl" : run.campaign.steering === "llm" ? "steer.llm" : "steer.auto")}</Field>
           <Field label={t("context.duration")}>{duration(run.duration, lang)} · {t("context.requests", { n: run.campaign.requests })}</Field>
+          {run.retestOf && run.previous && (
+            <Field label={t("run.retest.label")}>
+              <Link to={`/runs/${run.previous.id}`} className="underline decoration-lab-border">{t("run.retest.of", { date: dateTime(run.previous.at, lang) })}</Link>
+            </Field>
+          )}
         </> : <>
           <Field label={t("common.version")}><SubjectText run={run} /></Field>
           <Field label={t("common.detection")}>{t(run.mode === "enforce" ? "common.mode.enforce" : "common.mode.observe")}</Field>
           <Field label={t("common.duration")}>{duration(run.duration, lang)}</Field>
         </>}
       </dl>
+
+      {run.campaign?.retest && (
+        <Panel title={t("retest.title")} className="mb-4">
+          <div className="space-y-3">
+            <ChangeList title={t("retest.fixed")} items={run.campaign.retest.fixed} kind="check" tone="success" guide={guide} />
+            <ChangeList title={t("retest.open")} items={run.campaign.retest.open} kind="diamond" tone="danger" guide={guide} />
+            <ChangeList title={t("retest.notReplayed")} items={run.campaign.retest.notReplayed} kind="dash" tone="muted" guide={guide} />
+          </div>
+        </Panel>
+      )}
 
       <div className="mb-4">
         <div className="mb-1.5 text-xs text-lab-muted">{t("run.role")}</div>

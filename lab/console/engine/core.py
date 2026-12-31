@@ -173,8 +173,14 @@ def secret_of(reference):
     return (value, None) if value else (None, "secret_empty")
 
 
-CHECKS = []
+class PackError(ValueError):
+    """A pack that does not hold the shape the engine reads."""
+
+
+CHECKS = []                 # what is played, in order: filled from the packs (packs.install)
+IMPLEMENTATIONS = {}        # check id -> the function that plays it, for the checks of kind code
 PREPARE = {}
+CATALOGUE = None            # the packs as one, once installed
 
 
 def prepare(layer):
@@ -185,12 +191,11 @@ def prepare(layer):
     return register
 
 
-def check(check_id, layer, group, selected_by=(), needs=(), stage="checks"):
-    """Registers a check. selected_by: the technologies that select it (none: always, once its layer is chosen).
-    needs: what must be known before it can be played."""
+def check(check_id):
+    """Names the function that plays a check. What the check is (its layer, its group, what it needs,
+    what selects it) is written in its pack, not here."""
     def register(function):
-        CHECKS.append({"id": check_id, "layer": layer, "group": group, "selectedBy": tuple(selected_by),
-                       "needs": tuple(needs), "stage": stage, "run": function})
+        IMPLEMENTATIONS[check_id] = function
         return function
     return register
 
@@ -211,6 +216,8 @@ class Run:
         self.known = {}                 # what the checks need: route, token, issuer metadata...
         self.facts, self.verdicts, self.limits, self.plan, self.capabilities = [], [], [], [], []
         self.notes = []                 # what was missing or left aside, as codes the pages put into words
+        self.forced = {}                # check id -> who asked for it (human, llm) though the engine would leave it aside
+        self.decisions = []             # who decided what, as codes and counts: the trace of the steering
         self.started = time.time()
         for layer in self.layers:
             if layer in PREPARE:
@@ -254,17 +261,22 @@ class Run:
     def selected(self, entry):
         return not entry["selectedBy"] or bool(set(entry["selectedBy"]) & self.stack())
 
-    def play(self, stage, only=None, say=print):
+    def play(self, stage, only=None, say=print, chosen_by="human"):
+        """Plays the checks of one stage. The engine leaves aside an optional check and one no technology
+        calls for, unless it was asked for (forced). only: what is kept of the rest, when someone chose."""
         for entry in CHECKS:
             if entry["layer"] not in self.layers or entry["stage"] != stage:
                 continue
+            asked = self.forced.get(entry["id"])
             row = {"check": entry["id"], "group": entry["group"], "layer": entry["layer"], "state": "played", "reason": "",
-                   "selectedBy": sorted(set(entry["selectedBy"]) & self.stack())}
+                   "selectedBy": sorted(set(entry["selectedBy"]) & self.stack()), "by": asked or "engine"}
             self.plan.append(row)
-            if only is not None and entry["id"] not in only:
-                row.update(state="skipped", reason="not_chosen")
-            elif not self.selected(entry):
+            if not asked and entry.get("optional"):
+                row.update(state="skipped", reason="optional")
+            elif not asked and not self.selected(entry):
                 row.update(state="skipped", reason="not_in_context")
+            elif only is not None and entry["id"] not in only:
+                row.update(state="skipped", reason="not_chosen", by=chosen_by)
             else:
                 missing = [need for need in entry["needs"] if not self.known.get(need)]
                 if missing:
@@ -291,6 +303,7 @@ class Run:
                 "verdicts": self.verdicts, "limits": self.limits, "plan": self.plan,
                 "stack": {"declared": sorted(self.declared), "discovered": sorted(self.discovered)},
                 "facts": self.facts, "notes": self.notes, "capabilities": self.capabilities, "chains": self.chains(),
+                "decisions": self.decisions,
                 "requests": len(self.client.evidence),
                 "evidence": self.client.evidence,
                 "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.started)),

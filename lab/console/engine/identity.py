@@ -148,7 +148,7 @@ def bearer(run, value, name, note=""):
 
 # --- first requests: what the target is ---
 
-@check("identity.entry", LAYER, "id.entry", needs=("route",), stage="discover")
+@check("identity.entry")
 def entry(run):
     known = run.known
     bare = run.client.send("GET", known["route"], note="no token")
@@ -187,7 +187,7 @@ def entry(run):
             run.fact("issuer_named", str(payload["iss"]), [real.evidence])
 
 
-@check("identity.issuer", LAYER, "id.oidc.metadata", stage="discover")
+@check("identity.issuer")
 def issuer(run):
     known = run.known
     payload = known["jwt"][1] if known.get("jwt") else {}
@@ -241,7 +241,7 @@ def judge(run, group, key, tokens):
     run.verdict(group, key, not accepted, f"{len(tokens)} tokens sent, accepted: {accepted}", shown, grants="forge_token")
 
 
-@check("identity.jwt.none", LAYER, "id.jwt.none", TOKENS, ("accepted", "jwt"))
+@check("identity.jwt.none")
 def unsigned(run):
     header, payload, _ = run.known["jwt"]
     tokens = {}
@@ -253,7 +253,7 @@ def unsigned(run):
     judge(run, "id.jwt.none", "unsigned", tokens)
 
 
-@check("identity.jwt.tamper", LAYER, "id.jwt.tamper", TOKENS, ("accepted", "jwt"))
+@check("identity.jwt.tamper")
 def tampered(run):
     _, payload, (head, body, signature) = run.known["jwt"]
 
@@ -274,7 +274,7 @@ def tampered(run):
     })
 
 
-@check("identity.jwt.confusion", LAYER, "id.jwt.confusion", TOKENS, ("accepted", "jwt", "jwks"))
+@check("identity.jwt.confusion")
 def confusion(run):
     _, payload, _ = run.known["jwt"]
     tokens = {}
@@ -291,7 +291,7 @@ def confusion(run):
         judge(run, "id.jwt.confusion", "confusion", tokens)
 
 
-@check("identity.jwt.weak", LAYER, "id.jwt.weak", TOKENS, ("accepted", "jwt"))
+@check("identity.jwt.weak")
 def weak(run):
     _, payload, _ = run.known["jwt"]
     guesses = list(GUESSES)
@@ -306,7 +306,7 @@ def weak(run):
     judge(run, "id.jwt.weak", "guessable", tokens)
 
 
-@check("identity.jwt.keysource", LAYER, "id.jwt.keysource", TOKENS, ("accepted", "jwt"))
+@check("identity.jwt.keysource")
 def key_source(run):
     header, payload, (_, _, signature) = run.known["jwt"]
     tokens = {}
@@ -322,7 +322,7 @@ def key_source(run):
     judge(run, "id.jwt.keysource", "source", tokens)
 
 
-@check("identity.jwt.hygiene", LAYER, "id.jwt.hygiene", TOKENS, ("jwt",))
+@check("identity.jwt.hygiene")
 def hygiene(run):
     header, payload, _ = run.known["jwt"]
     alg = str(header.get("alg", ""))
@@ -336,7 +336,7 @@ def hygiene(run):
 
 # --- OpenID Connect ---
 
-@check("identity.oidc.metadata", LAYER, "id.oidc.metadata", needs=("metadata",))
+@check("identity.oidc.metadata")
 def metadata(run):
     known = run.known
     meta, proof = known["metadata"], [known["metadata_evidence"]]
@@ -355,7 +355,7 @@ def metadata(run):
         run.verdict("id.oidc.metadata", "keys", not small, f"RSA keys under 2048 bits: {small}", [known["jwks_evidence"]])
 
 
-@check("identity.oidc.flows", LAYER, "id.oidc.flows", needs=("metadata",))
+@check("identity.oidc.flows")
 def flows(run):
     meta, proof = run.known["metadata"], [run.known["metadata_evidence"]]
     methods = meta.get("code_challenge_methods_supported") or []
@@ -390,7 +390,7 @@ def authorize(run, redirect, note):
     return answer, answer
 
 
-@check("identity.sso.redirect", LAYER, "id.sso.redirect", SIGN_ON, ("metadata", "client", "redirect"))
+@check("identity.sso.redirect")
 def return_address(run):
     known = run.known
     if "authorization_endpoint" not in known["metadata"] or not run.scope.allows(str(known["metadata"]["authorization_endpoint"])):
@@ -425,7 +425,7 @@ def return_address(run):
                 grants="steal_login_code")
 
 
-@check("identity.sso.session", LAYER, "id.sso.session", SIGN_ON, ("login_page",))
+@check("identity.sso.session")
 def login_page(run):
     page = run.known["login_page"]
     secure = urllib.parse.urlsplit(str(run.known["metadata"]["authorization_endpoint"])).scheme == "https"
@@ -445,7 +445,7 @@ def login_page(run):
     run.verdict("id.sso.session", "framing", framing, "the login page may be shown inside a page of another site", [page.evidence])
 
 
-@check("identity.sso.audience", LAYER, "id.sso.audience", needs=("accepted", "other_token"))
+@check("identity.sso.audience")
 def audience(run):
     answer = bearer(run, run.known["other_token"], "token issued for another application")
     run.verdict("id.sso.audience", "other-app", answer.status != run.known["accepted"],
@@ -454,7 +454,7 @@ def audience(run):
 
 # --- rights ---
 
-@check("identity.authz.admin", LAYER, "id.authz.admin", needs=("admin_routes",))
+@check("identity.authz.admin")
 def admin_routes(run):
     known = run.known
     open_to_all, open_to_user, shown = {}, {}, []
@@ -481,7 +481,7 @@ def admin_routes(run):
 
 # --- last: what the forged tokens did to the target ---
 
-@check("identity.entry.errors", LAYER, "id.entry", needs=("forged",))
+@check("identity.entry.errors")
 def clean_refusal(run):
     errors = run.known.get("token_errors", {})
     run.verdict("id.entry", "errors", not errors,

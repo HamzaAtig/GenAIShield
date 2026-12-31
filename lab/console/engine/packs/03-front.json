@@ -1,0 +1,44 @@
+{
+ "pack": "front",
+ "about": "Declared, not written yet: the technologies of this layer describe a target, no check plays on it.",
+ "layer": {
+  "id": "front",
+  "order": 3,
+  "title": {
+   "en": "In front of the target",
+   "fr": "Devant la cible"
+  }
+ },
+ "technologies": [
+  {
+   "id": "apigee",
+   "label": "Apigee",
+   "adds": {
+    "en": "Direct access to the server behind the gateway, quotas that can be escaped, where the token is really checked, forged trust headers.",
+    "fr": "Accès direct au serveur derrière la passerelle, quotas contournables, endroit où le jeton est vraiment vérifié, en-têtes de confiance forgés."
+   }
+  },
+  {
+   "id": "waf",
+   "label": {
+    "en": "Web application firewall",
+    "fr": "Pare-feu applicatif web"
+   },
+   "adds": {
+    "en": "The same checks with and without the firewall, to know which layer protects; filtering escaped by encoding.",
+    "fr": "Les mêmes vérifications avec et sans le pare-feu, pour savoir quelle couche protège ; filtrage contourné par encodage."
+   }
+  },
+  {
+   "id": "loadbalancer",
+   "label": {
+    "en": "Load balancer, reverse proxy",
+    "fr": "Répartiteur de charge, proxy inverse"
+   },
+   "adds": {
+    "en": "Forged forwarding headers, direct access to the servers behind, requests read differently at each hop.",
+    "fr": "En-têtes de transfert forgés, accès direct aux serveurs derrière, requêtes lues différemment à chaque étage."
+   }
+  }
+ ]
+}

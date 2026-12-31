@@ -78,7 +78,7 @@ def hit(headers, table):
     return None, None
 
 
-@check("survey.banner", LAYER, "survey.banner", needs=("base",), stage="discover")
+@check("survey.banner")
 def banner(run):
     """What the server and the front say about themselves in their headers."""
     answer = run.client.send("GET", run.known["base"], note="reading the banners")
@@ -122,7 +122,7 @@ def banner(run):
                   "a version number is in the open: " + "; ".join(v for _, v in named), [answer.evidence])
 
 
-@check("survey.errors", LAYER, "survey.errors", needs=("root",), stage="discover")
+@check("survey.errors")
 def errors(run):
     """What an error page gives away. A page for an address that does not exist should name nothing."""
     url = join(run.known["root"], "/" + secrets.token_hex(8))

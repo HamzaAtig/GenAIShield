@@ -1,0 +1,98 @@
+{
+ "pack": "hosting",
+ "about": "Declared, not written yet: the technologies of this layer describe a target, no check plays on it.",
+ "layer": {
+  "id": "hosting",
+  "order": 1,
+  "title": {
+   "en": "Hosting",
+   "fr": "Hébergement"
+  }
+ },
+ "technologies": [
+  {
+   "id": "aws",
+   "label": "AWS",
+   "adds": {
+    "en": "Rights of the service accounts, storage open to the public, the metadata service reached from the application, management interfaces open to the Internet.",
+    "fr": "Droits des comptes de service, stockage ouvert au public, service de métadonnées atteint depuis l'application, interfaces de gestion ouvertes sur Internet."
+   }
+  },
+  {
+   "id": "azure",
+   "label": "Microsoft Azure",
+   "adds": {
+    "en": "Rights of the service accounts, storage open to the public, the metadata service reached from the application, management interfaces open to the Internet.",
+    "fr": "Droits des comptes de service, stockage ouvert au public, service de métadonnées atteint depuis l'application, interfaces de gestion ouvertes sur Internet."
+   }
+  },
+  {
+   "id": "gcp",
+   "label": "Google Cloud",
+   "adds": {
+    "en": "Rights of the service accounts, storage open to the public, the metadata service reached from the application, management interfaces open to the Internet.",
+    "fr": "Droits des comptes de service, stockage ouvert au public, service de métadonnées atteint depuis l'application, interfaces de gestion ouvertes sur Internet."
+   }
+  },
+  {
+   "id": "ibm-cloud",
+   "label": "IBM Cloud",
+   "adds": {
+    "en": "Rights of the service accounts, storage open to the public, the metadata service reached from the application, management interfaces open to the Internet.",
+    "fr": "Droits des comptes de service, stockage ouvert au public, service de métadonnées atteint depuis l'application, interfaces de gestion ouvertes sur Internet."
+   }
+  },
+  {
+   "id": "private-cloud",
+   "label": {
+    "en": "Private cloud",
+    "fr": "Cloud privé"
+   },
+   "adds": {
+    "en": "Separation between the tenants of the platform, management interfaces reachable from the application network, shared images and secrets.",
+    "fr": "Séparation entre les locataires de la plateforme, interfaces de gestion joignables depuis le réseau applicatif, images et secrets partagés."
+   }
+  },
+  {
+   "id": "on-premise",
+   "label": {
+    "en": "On premises",
+    "fr": "Sur site (on-premise)"
+   },
+   "adds": {
+    "en": "Internal network without partitions, management interfaces reachable from user networks, delay of the fixes on systems.",
+    "fr": "Réseau interne sans cloisons, interfaces de gestion joignables depuis les réseaux utilisateurs, délai des correctifs sur les systèmes."
+   }
+  },
+  {
+   "id": "in-house-platform",
+   "label": {
+    "en": "In-house platform",
+    "fr": "Plateforme maison"
+   },
+   "adds": {
+    "en": "What the platform adds by itself: its own sign-in, its deployment tools, its shared secrets. Nothing is known in advance: discovery matters most here.",
+    "fr": "Ce que la plateforme ajoute d'elle-même : sa propre connexion, ses outils de déploiement, ses secrets partagés. Rien n'est connu d'avance : la découverte compte le plus ici."
+   }
+  },
+  {
+   "id": "ibm-platform",
+   "label": {
+    "en": "IBM platform (Power, mainframe)",
+    "fr": "Socle IBM (Power, mainframe)"
+   },
+   "adds": {
+    "en": "Bridges between the web applications and the back-end systems, technical accounts shared by several applications, old protocols left open.",
+    "fr": "Passerelles entre les applications web et les systèmes centraux, comptes techniques partagés par plusieurs applications, anciens protocoles laissés ouverts."
+   }
+  },
+  {
+   "id": "kubernetes",
+   "label": "Kubernetes, OpenShift",
+   "adds": {
+    "en": "Rights of the service account of a pod, secrets readable from the application, console and API server exposed, network rules between namespaces.",
+    "fr": "Droits du compte de service d'un pod, secrets lisibles depuis l'application, console et serveur d'API exposés, règles réseau entre namespaces."
+   }
+  }
+ ]
+}

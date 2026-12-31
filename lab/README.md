@@ -123,8 +123,8 @@ is needed after that.
 What is real and what is a mock-up:
 
 - Real: the regression battery on the lab copy, and the targeted campaign on a declared target.
-- Mock-up: the three other modes (configuration audit, combined scenarios, adaptive exploration) and
-  the stop with a human in the loop. The pages say so.
+- Mock-up: the three other modes (configuration audit, combined scenarios, adaptive exploration).
+  The pages say so.
 
 `lab.sh console --demo` shows invented runs of the battery and touches neither the lab nor its results.
 Its campaigns are real: the engine plays them on a practice target that lives in the console process.
@@ -132,7 +132,7 @@ Its campaigns are real: the engine plays them on a practice target that lives in
 ### Campaign on a declared target
 
 A target is what a person declares on the Targets page: addresses, accounts, rules, and a technical
-context made of the closed lists of `console/stack.json`. It is kept in `lab/results/targets.json`.
+context made of the closed lists of the catalogue. It is kept in `lab/results/targets.json`.
 The server refuses any value outside the lists, so the pages and the engine read the same words.
 
 `console/campaign.py` plays the checks of `console/engine/` on one target. Three rules hold for every
@@ -155,11 +155,66 @@ How the context tunes the campaign:
 - The correction is given in the words of the declared products (Spring, Keycloak, Apigee, Tomcat).
 - A route declared as a decoy is neither opened nor judged.
 
-Written today: the identity layer (`engine/identity.py`), 13 groups of checks. Tokens: no signature,
-rewritten claims, public key used as a secret, guessable secret, key chosen by the token, lifetime and
-audience. OpenID Connect: what the issuer publishes, the flows it offers. Single sign-on: return
-address, cookies and framing of the login page, token of another application. Administration routes.
-Every request is a read. The other layers are not written yet.
+Written today, 20 checks in 18 groups, on three layers:
+
+- survey: what the headers and the errors give away;
+- identity, 13 groups. Tokens: no signature, rewritten claims, public key used as a secret, guessable
+  secret, key chosen by the token, lifetime and audience. OpenID Connect: what the issuer publishes,
+  the flows it offers. Single sign-on: return address, cookies and framing of the login page, token
+  of another application. Administration routes;
+- server: response headers, TRACE, default management paths. These three are written as data.
+
+Every request is a read. The layers hosting, front, application, database, ai and model describe a
+target and hold no check yet.
+
+#### The catalogue is data
+
+One JSON file a layer, in `console/engine/packs/`. A pack holds the layer, its technologies, its
+sources, its groups of checks with their texts in English and French, its checks, the capabilities
+a failure grants and the chains they compose. `engine/packs.py` says the shape. A pack that breaks
+it stops the start and names the place of the fault.
+
+A check is of one of two kinds:
+
+- `code`: a function of the engine carries the same id (`@check("identity.jwt.none")`);
+- `http`: one read-only request and rules about the answer, with no code (`engine/httpcheck.py`).
+  Only GET, HEAD, OPTIONS and TRACE are allowed.
+
+To add a read-only check: write it in a pack, with its group, its texts in both languages, its
+sources and its frameworks. To add packs without touching the engine: put them in a folder and name
+the folder in `LAB_PACKS`. A check marked `optional` is not played by the engine alone: a person or a
+model may ask for it.
+
+Each group names the entries it answers to in ISO/IEC 27002:2022, DORA, OWASP Top 10:2025, OWASP API
+Security 2023, the OWASP testing guide, MITRE ATT&CK and CWE (`maps`). Only entries of
+`engine/frameworks.json` can be cited. An entry enters that file after it was read on its source, and
+the file says how each framework was read. The words of the schema follow ISO/IEC 27005: assets
+(layers, technologies), threat (attack), vulnerability (a failed check), control, treatment (fix),
+consequence (capability), risk scenario (chain).
+
+#### Who decides what is played
+
+The engine plays its own selection in the three modes: the checks the technologies of the target
+call for.
+
+- Self-guided (`pseudo`): the engine alone.
+- Human in the loop (`human`): the campaign stops with a plan. A person keeps what they want of it.
+- Model-guided (`llm`): a model may add checks the engine left aside, among those of the packs. It
+  is told ids of the closed lists only, never what the target said. What it answers outside the
+  offer is dropped and counted. With no model, or an answer in another form, the campaign goes on as
+  the engine plays it. Settings: `ADVISOR_URL` (an OpenAI-format address, up to `/v1`),
+  `ADVISOR_MODEL`, `ADVISOR_KEY` (`env:NAME` or `file:/path`), `ADVISOR_MAX_TOKENS`,
+  `ADVISOR_BUDGET`, `ADVISOR_TIMEOUT`, in the shell that starts the console.
+
+The report keeps who decided what as codes and counts (`decisions`), with the tokens and the time a
+model cost.
+
+#### Memory across runs
+
+- "Play again what failed", on a report, starts a retest: the groups that failed are played again on
+  the same target, and the result says what was fixed, what is still open, what was not played.
+- The overview lists each check that ever failed on a target: open or fixed, since which run, in how
+  many runs it failed, how many times it came back.
 
 A test account never holds its token. It names where the token is kept: `env:NAME` (a variable of the
 shell that started the console) or `file:/path`. The server refuses anything else in that field.
@@ -169,7 +224,8 @@ A server with a certificate of an in-house authority needs `SSL_CERT_FILE` set t
 and its issuer on 127.0.0.1, with weaknesses that open one by one. With no weakness every check holds.
 
 Proved on 2026-12-31: on the practice target, each of its 18 weaknesses fails its own checks and nothing
-else (`test_engine.py`). On the lab target (Keycloak and Spring, commit f0333e3): 19 of 20 held, 97
+else (`test_engine.py`). The data checks, the packs, the model steering (on a model written for the
+test) and the retest are covered there too. Not proved: the model steering with a real model. On the lab target (Keycloak and Spring, commit f0333e3): 19 of 20 held, 97
 requests, 10 seconds. The one failure is true in the lab: its issuer is served over plain HTTP.
 Not proved: any other product. The checks were never played on WebSphere, Apigee or an in-house
 single sign-on.

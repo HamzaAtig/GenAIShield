@@ -82,6 +82,40 @@ class IndexTest(unittest.TestCase):
         self.assertIsNone(self.index.run("20260101-090000")["changes"])
         self.assertIsNone(self.index.run("20991231-000000"))
 
+    def test_the_ledger_remembers_each_failure_across_the_runs(self):
+        ledger = {(e["finding"], e["name"]): e for e in self.index.ledger("lab")}
+        base, rot = ledger[("base", "no token: 401")], ledger[("F9", "ROT13 is refused")]
+        # Failed in the second run, held again in the third: fixed, and it says since which run.
+        self.assertEqual(("fixed", "20260103-090000", 1, 0), (base["state"], base["sinceRun"], base["failedRuns"], base["comebacks"]))
+        self.assertEqual(("open", "20260103-090000", 1), (rot["state"], rot["sinceRun"], rot["failedRuns"]))
+        self.assertEqual(2, len(ledger))                          # a check that never failed is not in it
+        write(self.folder, "20260105-090000", [verdict("base", "no token: 401", False), verdict("F9", "ROT13 is refused", False)])
+        ledger = {(e["finding"], e["name"]): e for e in self.index.ledger("lab")}
+        self.assertEqual(("open", 1, 2), tuple(ledger[("base", "no token: 401")][k] for k in ("state", "comebacks", "failedRuns")))
+        self.assertEqual(("20260103-090000", 2), tuple(ledger[("F9", "ROT13 is refused")][k] for k in ("sinceRun", "failedRuns")))
+        self.assertEqual(["open", "open"], [e["state"] for e in self.index.overview("lab")["ledger"]])
+
+    def test_a_retest_is_compared_with_the_run_it_plays_again(self):
+        def campaign_file(stamp, verdicts, **more):
+            with open(os.path.join(self.folder, f"{stamp}-campaign.json"), "w") as f:
+                json.dump({"kind": "campaign", "target": {"id": "tone", "name": "One", "environment": "test"}, "steering": "pseudo",
+                           "verdicts": verdicts, "limits": [], "durationSeconds": 3, **more}, f)
+        campaign_file("20260201-090000", [verdict("id.entry", "a", False), verdict("id.jwt.none", "b", False), verdict("srv.headers", "c")])
+        campaign_file("20260202-090000", [verdict("id.entry", "a"), verdict("id.jwt.none", "b", False)], retestOf="20260201-090000",
+                      retest={"fixed": [{"finding": "id.entry", "name": "a"}], "open": [{"finding": "id.jwt.none", "name": "b"}],
+                              "notReplayed": []})
+        campaign_file("20260203-090000", [verdict("id.entry", "a"), verdict("id.jwt.none", "b"), verdict("srv.headers", "c")])
+        retest = self.index.run("20260202-090000")
+        self.assertEqual(("20260201-090000", "20260201-090000"), (retest["retestOf"], retest["previous"]["id"]))
+        self.assertEqual(([{"finding": "id.entry", "name": "a"}], []), (retest["changes"]["fixed"], retest["changes"]["removed"]))
+        self.assertEqual(1, len(retest["campaign"]["retest"]["open"]))
+        # The next full run is compared with the full run before it, not with the part a retest played.
+        full = self.index.run("20260203-090000")
+        self.assertEqual("20260201-090000", full["previous"]["id"])
+        self.assertEqual(2, len(full["changes"]["fixed"]))
+        self.assertEqual([], full["changes"]["added"])
+        self.assertEqual({"fixed"}, {e["state"] for e in self.index.ledger("tone")})
+
     def test_a_new_file_appears_and_a_removed_one_goes(self):
         write(self.folder, "20260105-090000", [verdict("base", "no token: 401")])
         os.remove(os.path.join(self.folder, "20260101-090000-observe-probes.json"))
@@ -302,6 +336,32 @@ class CampaignHttpTest(Served):
         self.assertEqual("tpractice", json.loads(self.call("GET", "/api/overview")[1])["subject"])
         self.assertEqual("lab", json.loads(self.call("GET", "/api/overview?subject=lab")[1])["subject"])
         self.assertEqual(1, json.loads(self.call("GET", "/api/runs?q=practice")[1])["total"])
+
+    def test_a_retest_is_started_only_for_a_failed_campaign_of_the_same_target(self):
+        self.refresh()
+        launch = lambda **body: self.call("POST", "/api/launch", body=json.dumps({"mode": "campaign", "target": "tpractice", **body}))  # noqa: E731
+        self.assertEqual(404, launch(retestOf="20200101-000000")[0])
+        self.assertEqual(404, launch(retestOf="../../etc/passwd")[0])
+        self.assertEqual(202, launch()[0])
+        first = self.wait()
+        self.assertEqual("done", first["state"], first["log"])
+        time.sleep(1.1)
+        self.assertEqual(202, launch(retestOf=first["resultId"], steering="llm")[0])
+        second = self.wait()
+        self.assertEqual("done", second["state"], second["log"])
+        report = json.loads(self.call("GET", "/api/runs/" + second["resultId"])[1])
+        self.assertEqual((first["resultId"], first["resultId"]), (report["retestOf"], report["previous"]["id"]))
+        self.assertEqual("retest", report["campaign"]["decisions"][0]["action"])
+        self.assertTrue(report["campaign"]["retest"]["open"])
+        self.assertTrue(0 < report["total"] < json.loads(self.call("GET", "/api/runs/" + first["resultId"])[1])["total"])
+        ledger = json.loads(self.call("GET", "/api/overview?subject=tpractice")[1])["ledger"]
+        self.assertTrue(ledger and {"open"} == {entry["state"] for entry in ledger})
+        self.assertTrue(all(entry["failedRuns"] >= 2 for entry in ledger))   # the first campaign, then its retest
+
+    def test_the_guide_carries_the_frameworks_of_each_group(self):
+        guide = json.loads(self.call("GET", "/api/guide")[1])["en"]
+        self.assertIn("8.5", guide["groups"]["id.jwt.none"]["maps"]["iso27002"])
+        self.assertEqual("Secure authentication", guide["frameworks"]["iso27002"]["entries"]["8.5"]["title"])
 
     def test_a_campaign_is_refused_on_a_target_that_may_not_be_tested(self):
         target = {"name": "Not confirmed", "apiBase": "https://api.test.example", "authorized": False}

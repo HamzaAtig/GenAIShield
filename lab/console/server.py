@@ -69,6 +69,7 @@ def guides():
     fr = read_json(GUIDE_FR) if os.path.exists(GUIDE_FR) else {"groups": {}, "checks": {}, "families": {}, "severities": {}}
     en, more = read_json(GUIDE), campaign.guide()
     en["references"].update(more["references"])
+    en["frameworks"] = more["frameworks"]
     en["layers"] = {layer: text["en"] for layer, text in more["layers"].items()}
     fr["layers"] = {layer: text["fr"] for layer, text in more["layers"].items()}
     # The campaign adds a survey family (read-only fingerprinting and what it reveals).
@@ -82,7 +83,7 @@ def guides():
                      if field in group}
             texts["fixBy"] = {tech: text[lang] for tech, text in group["fixBy"].items()}
             into["groups"][tag] = texts
-        en["groups"][tag].update({field: group[field] for field in ("family", "severity", "read", "layer")})
+        en["groups"][tag].update({field: group[field] for field in ("family", "severity", "read", "layer", "maps")})
         fr["checks"].update({text["en"]: text["fr"] for text in group["checks"].values()})
     return en, fr
 
@@ -116,13 +117,13 @@ class Index:
         os.makedirs(results, exist_ok=True)
         with self.db() as db:
             # The index is only a copy of the files: an older shape of it is thrown away and built again.
-            if "target_id" not in [row["name"] for row in db.execute("PRAGMA table_info(run)")]:
+            if "retest_of" not in [row["name"] for row in db.execute("PRAGMA table_info(run)")]:
                 db.execute("DROP TABLE IF EXISTS run")
             db.execute("""CREATE TABLE IF NOT EXISTS run (
                 id TEXT PRIMARY KEY, file TEXT NOT NULL, mtime REAL NOT NULL, at TEXT NOT NULL,
                 commit_id TEXT, subject TEXT, commit_date TEXT, mode TEXT, passed INTEGER, total INTEGER,
                 failed INTEGER, limits INTEGER, worst TEXT, duration INTEGER, search TEXT,
-                kind TEXT, target_id TEXT, target_name TEXT, environment TEXT)""")
+                kind TEXT, target_id TEXT, target_name TEXT, environment TEXT, retest_of TEXT)""")
 
     @contextlib.contextmanager
     def db(self):
@@ -171,14 +172,15 @@ class Index:
                     words += [v["name"], fr["checks"].get(v["name"], ""),
                               guide["groups"].get(v["finding"], {}).get("title", ""),
                               fr["groups"].get(v["finding"], {}).get("title", "")]
-                db.execute("INSERT OR REPLACE INTO run VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                db.execute("INSERT OR REPLACE INTO run VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
                     f"{day}-{clock}", name, mtime,
                     f"{day[:4]}-{day[4:6]}-{day[6:]}T{clock[:2]}:{clock[2:4]}:{clock[4:]}",
                     run.get("commit", ""), subject, commit_date, run.get("sentinelMode", mode),
                     len(verdicts) - len(failed), len(verdicts), len(failed), len(limits), worst_of(failed, guide),
                     run.get("durationSeconds"), " ".join(words).lower(),
                     "campaign" if target else "battery", target["id"] if target else LAB_SUBJECT,
-                    target["name"] if target else "", target.get("environment", "") if target else ""))
+                    target["name"] if target else "", target.get("environment", "") if target else "",
+                    run.get("retestOf") if target else None))
             for name in set(known) - present:
                 db.execute("DELETE FROM run WHERE file = ?", (name,))
 
@@ -187,7 +189,7 @@ class Index:
         return {"id": row["id"], "at": row["at"], "mode": row["mode"], "passed": row["passed"], "total": row["total"],
                 "failed": row["failed"], "limits": row["limits"], "worst": row["worst"], "duration": row["duration"],
                 "version": {"commit": row["commit_id"], "subject": row["subject"], "date": row["commit_date"]},
-                "kind": row["kind"],
+                "kind": row["kind"], "retestOf": row["retest_of"],
                 "target": {"id": row["target_id"], "name": row["target_name"], "environment": row["environment"]}
                 if row["kind"] == "campaign" else None}
 
@@ -239,9 +241,13 @@ class Index:
             row = db.execute("SELECT * FROM run WHERE id = ?", (run_id,)).fetchone()
             if row is None:
                 return None
-            # A run is compared with the one before on the same subject: the lab copy, or the same target.
-            before = db.execute("SELECT * FROM run WHERE at < ? AND target_id = ? ORDER BY at DESC LIMIT 1",
-                                (row["at"], row["target_id"])).fetchone()
+            # A run is compared with the full run before it on the same subject: the lab copy, or the same
+            # target. A retest plays a part of the checks, so it is compared with the run it plays again.
+            if row["retest_of"]:
+                before = db.execute("SELECT * FROM run WHERE id = ? AND target_id = ?", (row["retest_of"], row["target_id"])).fetchone()
+            else:
+                before = db.execute("SELECT * FROM run WHERE at < ? AND target_id = ? AND retest_of IS NULL ORDER BY at DESC LIMIT 1",
+                                    (row["at"], row["target_id"])).fetchone()
             after = db.execute("SELECT id FROM run WHERE at > ? AND target_id = ? ORDER BY at ASC LIMIT 1",
                                (row["at"], row["target_id"])).fetchone()
         data = read_json(os.path.join(self.results, row["file"]))
@@ -251,14 +257,44 @@ class Index:
         if row["kind"] == "campaign":
             out["campaign"] = {field: data.get(field, default) for field, default in (
                 ("steering", "self"), ("layers", []), ("plan", []), ("stack", {"declared": [], "discovered": []}),
-                ("facts", []), ("notes", []), ("capabilities", []), ("chains", []), ("requests", 0), ("evidence", []))}
+                ("facts", []), ("notes", []), ("capabilities", []), ("chains", []), ("requests", 0), ("evidence", []),
+                ("decisions", []), ("retest", None))}
         out["previous"] = self.summary(before) if before else None
         out["next"] = after["id"] if after else None
         out["changes"] = None
         if before:
             old = read_json(os.path.join(self.results, before["file"]))
             out["changes"] = compare(old["verdicts"], data["verdicts"])
+            if row["retest_of"]:
+                out["changes"]["removed"] = []      # a retest leaves checks aside on purpose: none was removed
         return out
+
+    def ledger(self, subject, last=200):
+        """What the runs of one subject say of each check that ever failed: open or fixed, since when,
+        how many runs it failed in, how many times it came back. The memory a single run does not have."""
+        self.sync()
+        with self.db() as db:
+            rows = db.execute("SELECT id, at, file FROM run WHERE target_id = ? ORDER BY at DESC LIMIT ?", (subject, last)).fetchall()
+        entries = {}
+        for row in reversed(rows):
+            try:
+                verdicts = read_json(os.path.join(self.results, row["file"]))["verdicts"]
+            except (OSError, ValueError, KeyError):
+                continue
+            for verdict in verdicts:
+                key = (verdict["finding"], verdict["name"])
+                entry = entries.get(key)
+                if verdict.get("ok"):
+                    if entry and entry["state"] == "open":
+                        entry.update(state="fixed", since=row["at"], sinceRun=row["id"])
+                    continue
+                if entry is None:
+                    entry = entries[key] = {"finding": key[0], "name": key[1], "state": "fixed", "firstFailed": row["at"],
+                                            "failedRuns": 0, "comebacks": -1}
+                if entry["state"] == "fixed":
+                    entry.update(state="open", since=row["at"], sinceRun=row["id"], comebacks=entry["comebacks"] + 1)
+                entry["failedRuns"] += 1
+        return sorted(entries.values(), key=lambda e: (e["state"] != "open", e["since"]))
 
     def overview(self, subject="", last=30):
         """The latest run of one subject and its trend. With no subject: the one with the newest result."""
@@ -268,7 +304,8 @@ class Index:
         with self.db() as db:
             rows = db.execute("SELECT * FROM run WHERE target_id = ? ORDER BY at DESC LIMIT ?", (subject, last)).fetchall()
         trend = [self.summary(r) for r in reversed(rows)]
-        return {"latest": self.run(rows[0]["id"]) if rows else None, "trend": trend, "subject": subject, "subjects": subjects}
+        return {"latest": self.run(rows[0]["id"]) if rows else None, "trend": trend, "subject": subject, "subjects": subjects,
+                "ledger": self.ledger(subject)}
 
 
 def compare(old, new):
@@ -309,7 +346,7 @@ class Targets:
 
     def __init__(self, path, catalogue=None):
         self.path = path
-        self.catalogue = catalogue or read_json(STACK)
+        self.catalogue = catalogue or campaign.catalogue()
         self.known = {tech["id"] for tech in self.catalogue["technologies"]}
         self.lock = threading.Lock()
 
@@ -669,9 +706,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if reason:
             return self.send(409, {"error": reason})
         self.before_campaign()
-        steering = body.get("steering") if body.get("steering") in ("human", "pseudo") else "pseudo"
+        steering = body.get("steering") if body.get("steering") in campaign.STEERINGS else "pseudo"
         command = [sys.executable, "-I", os.path.join(HERE, "campaign.py"), self.targets.path, target["id"], self.results,
                    "--steering", steering]
+        retest = body.get("retestOf")
+        if retest is not None:
+            # Only a campaign of this same target can be played again.
+            found = self.index.run(retest) if isinstance(retest, str) and re.fullmatch(r"\d{8}-\d{6}", retest) else None
+            if not found or found["kind"] != "campaign" or found["target"]["id"] != target["id"]:
+                return self.send(404, {"error": "not_found"})
+            if not found["failed"]:
+                return self.send(409, {"error": "nothing_to_retest"})
+            command += ["--retest", retest]
+            steering = "pseudo"
         if not self.launcher.start(command, {"id": target["id"], "name": target["name"]}, pipe_stdin=steering == "human"):
             return self.send(409, {"error": "already_running"})
         return self.send(202, {"run": self.launcher.snapshot()})

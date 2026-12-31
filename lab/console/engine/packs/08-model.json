@@ -1,0 +1,57 @@
+{
+ "pack": "model",
+ "about": "Declared, not written yet: the technologies of this layer describe a target, no check plays on it.",
+ "layer": {
+  "id": "model",
+  "order": 8,
+  "title": {
+   "en": "Model",
+   "fr": "Modèle"
+  }
+ },
+ "technologies": [
+  {
+   "id": "openai",
+   "label": "OpenAI",
+   "adds": {
+    "en": "Where the provider key is kept, spending limits, what data leaves the network toward the provider.",
+    "fr": "Où la clé du fournisseur est rangée, plafonds de dépense, données qui sortent du réseau vers le fournisseur."
+   }
+  },
+  {
+   "id": "azure-openai",
+   "label": "Azure OpenAI",
+   "adds": {
+    "en": "Where the provider key is kept, spending limits, what data leaves the network toward the provider.",
+    "fr": "Où la clé du fournisseur est rangée, plafonds de dépense, données qui sortent du réseau vers le fournisseur."
+   }
+  },
+  {
+   "id": "anthropic",
+   "label": "Anthropic",
+   "adds": {
+    "en": "Where the provider key is kept, spending limits, what data leaves the network toward the provider.",
+    "fr": "Où la clé du fournisseur est rangée, plafonds de dépense, données qui sortent du réseau vers le fournisseur."
+   }
+  },
+  {
+   "id": "mistral",
+   "label": "Mistral",
+   "adds": {
+    "en": "Where the provider key is kept, spending limits, what data leaves the network toward the provider.",
+    "fr": "Où la clé du fournisseur est rangée, plafonds de dépense, données qui sortent du réseau vers le fournisseur."
+   }
+  },
+  {
+   "id": "local-model",
+   "label": {
+    "en": "Local model",
+    "fr": "Modèle local"
+   },
+   "adds": {
+    "en": "Exposure of the model server on the network, who may call it, logs that keep the questions.",
+    "fr": "Exposition du serveur de modèle sur le réseau, qui peut l'appeler, journaux qui gardent les questions."
+   }
+  }
+ ]
+}

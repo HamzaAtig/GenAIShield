@@ -1,0 +1,219 @@
+{
+ "pack": "survey",
+ "about": "Read-only fingerprinting: what the target says about itself, and what that reveals.",
+ "layer": {
+  "id": "survey",
+  "order": 0,
+  "title": {
+   "en": "Survey",
+   "fr": "Reconnaissance"
+  },
+  "always": true,
+  "play": 0
+ },
+ "references": {
+  "CWE-200": {
+   "title": "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor",
+   "url": "https://cwe.mitre.org/data/definitions/200.html"
+  },
+  "CWE-209-INFO": {
+   "title": "CWE-209: Error Message Containing Sensitive Information",
+   "url": "https://cwe.mitre.org/data/definitions/209.html"
+  },
+  "SECURE-HEADERS": {
+   "title": "OWASP Secure Headers Project",
+   "url": "https://owasp.org/www-project-secure-headers/"
+  },
+  "WSTG-INFO-02": {
+   "title": "OWASP WSTG: Fingerprint Web Server",
+   "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server"
+  }
+ },
+ "groups": {
+  "survey.banner": {
+   "severity": "low",
+   "read": [
+    "CWE-200",
+    "SECURE-HEADERS",
+    "WSTG-INFO-02"
+   ],
+   "maps": {
+    "iso27002": [
+     "8.9"
+    ],
+    "dora": [
+     "art9"
+    ],
+    "attack": [
+     "T1592.002",
+     "T1595"
+    ],
+    "owasp-top10": [
+     "A02:2025"
+    ],
+    "owasp-api": [
+     "API8:2023"
+    ],
+    "cwe": [
+     "CWE-200"
+    ],
+    "owasp-wstg": [
+     "WSTG-INFO-02"
+    ]
+   },
+   "title": {
+    "en": "What the headers give away",
+    "fr": "Ce que les en-têtes révèlent"
+   },
+   "goal": {
+    "en": "The answers do not name the product or the version of the server in front.",
+    "fr": "Les réponses ne nomment ni le produit ni la version du serveur devant."
+   },
+   "how": {
+    "en": "The base route is read once. Its Server, X-Powered-By, cookie and proxy headers are matched against the known products. Nothing is forced; only the headers already sent are read.",
+    "fr": "La route de base est lue une fois. Ses en-têtes Server, X-Powered-By, cookie et proxy sont comparés aux produits connus. Rien n'est forcé ; seuls les en-têtes déjà envoyés sont lus."
+   },
+   "attack": {
+    "en": "A product and a version named in a header point a reader straight at the known flaws of that exact build, before any other test.",
+    "fr": "Un produit et une version nommés dans un en-tête pointent un lecteur droit sur les failles connues de cette version précise, avant tout autre test."
+   },
+   "control": {
+    "en": "The server does not advertise what it is. A caller cannot tell the product from the headers.",
+    "fr": "Le serveur n'annonce pas ce qu'il est. Un appelant ne peut pas deviner le produit depuis les en-têtes."
+   },
+   "fix": {
+    "en": "Remove or blank the Server and X-Powered-By headers at the front server. Keep the product and its version off every answer.",
+    "fr": "Retirer ou vider les en-têtes Server et X-Powered-By au niveau du serveur frontal. Garder le produit et sa version hors de chaque réponse."
+   },
+   "fixBy": {
+    "tomcat": {
+     "en": "Tomcat: set server=\" \" on the Connector, and xpoweredBy=\"false\".",
+     "fr": "Tomcat : poser server=\" \" sur le Connector, et xpoweredBy=\"false\"."
+    },
+    "apache": {
+     "en": "Apache: ServerTokens Prod and ServerSignature Off.",
+     "fr": "Apache : ServerTokens Prod et ServerSignature Off."
+    },
+    "nginx": {
+     "en": "nginx: server_tokens off; and strip the header at the proxy.",
+     "fr": "nginx : server_tokens off; et retirer l'en-tête au niveau du proxy."
+    },
+    "websphere": {
+     "en": "WebSphere: remove the Server header with a custom property on the web container (com.ibm.ws.webcontainer.disablexPoweredBy and a trim rule on Server).",
+     "fr": "WebSphere : retirer l'en-tête Server via une propriété du conteneur web (com.ibm.ws.webcontainer.disablexPoweredBy et une règle sur Server)."
+    },
+    "apigee": {
+     "en": "Apigee: an AssignMessage policy that removes Server and X-Powered-By from the response.",
+     "fr": "Apigee : une politique AssignMessage qui retire Server et X-Powered-By de la réponse."
+    }
+   },
+   "checks": {
+    "quiet": {
+     "en": "the headers name no product",
+     "fr": "les en-têtes ne nomment aucun produit"
+    },
+    "version": {
+     "en": "no version number is in the open",
+     "fr": "aucun numéro de version n'est en clair"
+    }
+   },
+   "family": "survey"
+  },
+  "survey.errors": {
+   "severity": "low",
+   "read": [
+    "CWE-209-INFO",
+    "WSTG-INFO-02"
+   ],
+   "maps": {
+    "iso27002": [
+     "8.9"
+    ],
+    "dora": [
+     "art9"
+    ],
+    "attack": [
+     "T1592.002",
+     "T1595"
+    ],
+    "owasp-top10": [
+     "A02:2025"
+    ],
+    "owasp-api": [
+     "API8:2023"
+    ],
+    "cwe": [
+     "CWE-209-INFO"
+    ],
+    "owasp-wstg": [
+     "WSTG-INFO-02"
+    ]
+   },
+   "title": {
+    "en": "Errors that name the stack",
+    "fr": "Erreurs qui nomment la pile"
+   },
+   "goal": {
+    "en": "A page for an address that does not exist names no framework and shows no stack trace.",
+    "fr": "Une page pour une adresse qui n'existe pas ne nomme aucun cadriciel et ne montre aucune trace."
+   },
+   "how": {
+    "en": "One address that does not exist is read. The page is matched against the words that name a framework or a server.",
+    "fr": "Une adresse qui n'existe pas est lue. La page est comparée aux mots qui nomment un cadriciel ou un serveur."
+   },
+   "attack": {
+    "en": "A stack trace or a framework name in an error page tells a reader the exact stack, and sometimes a file path or a class, with no effort.",
+    "fr": "Une trace ou un nom de cadriciel dans une page d'erreur donne au lecteur la pile exacte, parfois un chemin de fichier ou une classe, sans effort."
+   },
+   "control": {
+    "en": "Error pages are generic. They carry a status and nothing about the stack behind.",
+    "fr": "Les pages d'erreur sont génériques. Elles portent un code et rien sur la pile derrière."
+   },
+   "fix": {
+    "en": "Return a generic error page for 404 and 500. Keep stack traces and framework names in the logs, never in the answer.",
+    "fr": "Renvoyer une page d'erreur générique pour 404 et 500. Garder les traces et les noms de cadriciel dans les journaux, jamais dans la réponse."
+   },
+   "fixBy": {
+    "spring": {
+     "en": "Spring: server.error.include-stacktrace=never and include-message=never; a @ControllerAdvice that returns a plain body.",
+     "fr": "Spring : server.error.include-stacktrace=never et include-message=never ; un @ControllerAdvice qui renvoie un corps neutre."
+    },
+    "tomcat": {
+     "en": "Tomcat: an <error-page> for 404 and 500 in web.xml, and a custom ErrorReportValve that writes nothing (showReport=\"false\" showServerInfo=\"false\").",
+     "fr": "Tomcat : une <error-page> pour 404 et 500 dans web.xml, et un ErrorReportValve qui n'écrit rien (showReport=\"false\" showServerInfo=\"false\")."
+    },
+    "struts": {
+     "en": "Struts: a global-exception-mapping to a generic result, and devMode off.",
+     "fr": "Struts : un global-exception-mapping vers un résultat générique, et devMode désactivé."
+    }
+   },
+   "checks": {
+    "generic": {
+     "en": "the error page names no product",
+     "fr": "la page d'erreur ne nomme aucun produit"
+    }
+   },
+   "family": "survey"
+  }
+ },
+ "checks": [
+  {
+   "id": "survey.banner",
+   "group": "survey.banner",
+   "stage": "discover",
+   "needs": [
+    "base"
+   ],
+   "kind": "code"
+  },
+  {
+   "id": "survey.errors",
+   "group": "survey.errors",
+   "stage": "discover",
+   "needs": [
+    "root"
+   ],
+   "kind": "code"
+  }
+ ]
+}

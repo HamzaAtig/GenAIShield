@@ -1,17 +1,199 @@
 {
- "about": "Texts of the checks played on a declared target. Written by build_guide.py: do not edit by hand.",
- "layers": {
-  "survey": {
-   "en": "Survey",
-   "fr": "Reconnaissance"
-  },
-  "identity": {
-   "en": "Identity and login",
+ "pack": "identity",
+ "about": "Tokens, OpenID Connect and single sign-on. The texts and their sources were opened on 2026-12-31.",
+ "layer": {
+  "id": "identity",
+  "order": 4,
+  "title": {
+   "en": "Identity and sign-in",
    "fr": "Identité et connexion"
   },
-  "server": {
-   "en": "Servers",
-   "fr": "Serveurs"
+  "play": 1
+ },
+ "technologies": [
+  {
+   "id": "sso",
+   "label": {
+    "en": "In-house SSO",
+    "fr": "SSO maison"
+   },
+   "adds": {
+    "en": "Accepted return addresses, lifetime and revocation of sessions, sign-out, a token of one application accepted by another.",
+    "fr": "Adresses de retour acceptées, durée et révocation des sessions, déconnexion, jeton d'une application accepté par une autre."
+   }
+  },
+  {
+   "id": "keycloak",
+   "label": "Keycloak",
+   "adds": {
+    "en": "Exposed administration console, open client registration, accepted return addresses, realm settings, version and fixes.",
+    "fr": "Console d'administration exposée, enregistrement de clients ouvert, adresses de retour acceptées, réglages du realm, version et correctifs."
+   }
+  },
+  {
+   "id": "oidc",
+   "label": "OpenID Connect",
+   "adds": {
+    "en": "The state and nonce values, the allowed flows, the audience and the issuer of a token, the rotation of keys.",
+    "fr": "Les valeurs state et nonce, les flux autorisés, l'audience et l'émetteur d'un jeton, la rotation des clés."
+   }
+  },
+  {
+   "id": "saml",
+   "label": "SAML",
+   "adds": {
+    "en": "Signature of the assertion really checked, assertion replayed or rewritten, audience and validity.",
+    "fr": "Signature de l'assertion réellement vérifiée, assertion rejouée ou réécrite, audience et validité."
+   }
+  },
+  {
+   "id": "jwt",
+   "label": {
+    "en": "JWT tokens",
+    "fr": "Jetons JWT"
+   },
+   "adds": {
+    "en": "The token checks of the catalogue (signature, algorithm, chosen key, rewritten claims), replayed on each application.",
+    "fr": "Les tests de jetons du catalogue (signature, algorithme, clé choisie, champs réécrits), rejoués sur chaque application."
+   }
+  },
+  {
+   "id": "ldap",
+   "label": "LDAP",
+   "adds": {
+    "en": "Injection in search filters, anonymous binding, account lockout, messages that tell which accounts exist.",
+    "fr": "Injection dans les filtres de recherche, connexion anonyme, verrouillage des comptes, messages qui révèlent les comptes existants."
+   }
+  },
+  {
+   "id": "ad",
+   "label": "Active Directory",
+   "adds": {
+    "en": "Account lockout and password policy, messages that tell which accounts exist, service accounts with wide rights.",
+    "fr": "Verrouillage des comptes et politique de mots de passe, messages qui révèlent les comptes existants, comptes de service aux droits larges."
+   }
+  }
+ ],
+ "references": {
+  "API2": {
+   "title": "OWASP API2:2023 Broken Authentication",
+   "url": "https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/"
+  },
+  "API5": {
+   "title": "OWASP API5:2023 Broken Function Level Authorization",
+   "url": "https://owasp.org/API-Security/editions/2023/en/0xa5-broken-function-level-authorization/"
+  },
+  "CS-AUTHZ": {
+   "title": "OWASP Cheat Sheet: Authorization",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
+  },
+  "CS-CLICKJACKING": {
+   "title": "OWASP Cheat Sheet: Clickjacking Defense",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+  },
+  "CS-JWT": {
+   "title": "OWASP Cheat Sheet: JSON Web Token",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html"
+  },
+  "CS-OAUTH": {
+   "title": "OWASP Cheat Sheet: OAuth 2.0",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html"
+  },
+  "CS-REST": {
+   "title": "OWASP Cheat Sheet: REST Security",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html"
+  },
+  "CS-SECRETS": {
+   "title": "OWASP Cheat Sheet: Secrets Management",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+  },
+  "CS-SESSION": {
+   "title": "OWASP Cheat Sheet: Session Management",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+  },
+  "CWE-1004": {
+   "title": "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag",
+   "url": "https://cwe.mitre.org/data/definitions/1004.html"
+  },
+  "CWE-1021": {
+   "title": "CWE-1021: Improper Restriction of Rendered UI Layers or Frames",
+   "url": "https://cwe.mitre.org/data/definitions/1021.html"
+  },
+  "CWE-1391": {
+   "title": "CWE-1391: Use of Weak Credentials",
+   "url": "https://cwe.mitre.org/data/definitions/1391.html"
+  },
+  "CWE-209": {
+   "title": "CWE-209 Generation of Error Message Containing Sensitive Information",
+   "url": "https://cwe.mitre.org/data/definitions/209.html"
+  },
+  "CWE-285": {
+   "title": "CWE-285: Improper Authorization",
+   "url": "https://cwe.mitre.org/data/definitions/285.html"
+  },
+  "CWE-306": {
+   "title": "CWE-306 Missing Authentication for Critical Functionality",
+   "url": "https://cwe.mitre.org/data/definitions/306.html"
+  },
+  "CWE-326": {
+   "title": "CWE-326: Inadequate Encryption Strength",
+   "url": "https://cwe.mitre.org/data/definitions/326.html"
+  },
+  "CWE-345": {
+   "title": "CWE-345 Insufficient Verification of Data Authenticity",
+   "url": "https://cwe.mitre.org/data/definitions/345.html"
+  },
+  "CWE-347": {
+   "title": "CWE-347 Improper Verification of Cryptographic Signature",
+   "url": "https://cwe.mitre.org/data/definitions/347.html"
+  },
+  "CWE-601": {
+   "title": "CWE-601: URL Redirection to Untrusted Site",
+   "url": "https://cwe.mitre.org/data/definitions/601.html"
+  },
+  "OIDC-DISCOVERY": {
+   "title": "OpenID Connect Discovery 1.0",
+   "url": "https://openid.net/specs/openid-connect-discovery-1_0.html"
+  },
+  "PS-CONFUSION": {
+   "title": "PortSwigger Web Security Academy: Algorithm confusion attacks",
+   "url": "https://portswigger.net/web-security/jwt/algorithm-confusion"
+  },
+  "PS-JWT": {
+   "title": "PortSwigger Web Security Academy: JWT attacks",
+   "url": "https://portswigger.net/web-security/jwt"
+  },
+  "PS-OAUTH": {
+   "title": "PortSwigger: OAuth 2.0 authentication vulnerabilities",
+   "url": "https://portswigger.net/web-security/oauth"
+  },
+  "RFC6750": {
+   "title": "RFC 6750: OAuth 2.0 Bearer Token Usage",
+   "url": "https://www.rfc-editor.org/rfc/rfc6750"
+  },
+  "RFC7636": {
+   "title": "RFC 7636: Proof Key for Code Exchange",
+   "url": "https://www.rfc-editor.org/rfc/rfc7636"
+  },
+  "RFC8414": {
+   "title": "RFC 8414: OAuth 2.0 Authorization Server Metadata",
+   "url": "https://www.rfc-editor.org/rfc/rfc8414"
+  },
+  "RFC8725": {
+   "title": "RFC 8725: JSON Web Token Best Current Practices",
+   "url": "https://www.rfc-editor.org/rfc/rfc8725"
+  },
+  "RFC9700": {
+   "title": "RFC 9700: Best Current Practice for OAuth 2.0 Security",
+   "url": "https://www.rfc-editor.org/rfc/rfc9700"
+  },
+  "WSTG-ATHZ-02": {
+   "title": "OWASP WSTG-ATHZ-02 Bypassing Authorization Schema",
+   "url": "https://wstg.owasp.org/latest/09-Authorization/02-Bypassing_Authorization_Schema"
+  },
+  "WSTG-ATHZ-05": {
+   "title": "OWASP WSTG: Testing for OAuth Weaknesses",
+   "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/05-Authorization_Testing/05-Testing_for_OAuth_Weaknesses"
   }
  },
  "groups": {
@@ -24,6 +206,29 @@
     "CWE-306",
     "CWE-209"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5",
+     "8.3"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1190"
+    ],
+    "owasp-top10": [
+     "A07:2025",
+     "A01:2025"
+    ],
+    "owasp-api": [
+     "API2:2023"
+    ],
+    "cwe": [
+     "CWE-306",
+     "CWE-209"
+    ]
+   },
    "title": {
     "en": "Entry: no call without a valid token",
     "fr": "Entrée : aucun appel sans jeton valide"
@@ -80,8 +285,7 @@
      "fr": "un jeton forgé reçoit un refus propre, jamais une erreur serveur"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.jwt.none": {
    "severity": "critical",
@@ -91,6 +295,28 @@
     "CS-JWT",
     "CWE-347"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5",
+     "8.24"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1606"
+    ],
+    "owasp-top10": [
+     "A07:2025",
+     "A04:2025"
+    ],
+    "owasp-api": [
+     "API2:2023"
+    ],
+    "cwe": [
+     "CWE-347"
+    ]
+   },
    "title": {
     "en": "Token without a signature",
     "fr": "Jeton sans signature"
@@ -135,8 +361,7 @@
      "fr": "un jeton qui se dit non signé est refusé"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.jwt.tamper": {
    "severity": "critical",
@@ -147,6 +372,29 @@
     "CWE-347",
     "CWE-345"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5",
+     "8.24"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1606"
+    ],
+    "owasp-top10": [
+     "A07:2025",
+     "A04:2025"
+    ],
+    "owasp-api": [
+     "API2:2023"
+    ],
+    "cwe": [
+     "CWE-347",
+     "CWE-345"
+    ]
+   },
    "title": {
     "en": "Token rewritten by the caller",
     "fr": "Jeton réécrit par l'appelant"
@@ -195,8 +443,7 @@
      "fr": "un vrai jeton à la signature abîmée est refusé"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.jwt.confusion": {
    "severity": "critical",
@@ -206,6 +453,28 @@
     "CWE-347",
     "CS-JWT"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5",
+     "8.24"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1606"
+    ],
+    "owasp-top10": [
+     "A07:2025",
+     "A04:2025"
+    ],
+    "owasp-api": [
+     "API2:2023"
+    ],
+    "cwe": [
+     "CWE-347"
+    ]
+   },
    "title": {
     "en": "Public key used as a secret",
     "fr": "Clé publique utilisée comme secret"
@@ -250,8 +519,7 @@
      "fr": "un jeton signé avec la clé publique de l'émetteur comme secret est refusé"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.jwt.weak": {
    "severity": "critical",
@@ -261,6 +529,28 @@
     "CWE-1391",
     "CS-SECRETS"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5",
+     "8.24"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1606"
+    ],
+    "owasp-top10": [
+     "A07:2025",
+     "A04:2025"
+    ],
+    "owasp-api": [
+     "API2:2023"
+    ],
+    "cwe": [
+     "CWE-1391"
+    ]
+   },
    "title": {
     "en": "Token signed with a guessable secret",
     "fr": "Jeton signé avec un secret devinable"
@@ -301,8 +591,7 @@
      "fr": "un jeton signé avec un secret devinable est refusé"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.jwt.keysource": {
    "severity": "critical",
@@ -312,6 +601,28 @@
     "CWE-347",
     "CS-JWT"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5",
+     "8.24"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1606"
+    ],
+    "owasp-top10": [
+     "A07:2025",
+     "A04:2025"
+    ],
+    "owasp-api": [
+     "API2:2023"
+    ],
+    "cwe": [
+     "CWE-347"
+    ]
+   },
    "title": {
     "en": "Key chosen by the token",
     "fr": "Clé choisie par le jeton"
@@ -356,8 +667,7 @@
      "fr": "un jeton qui désigne sa propre clé ou sa source de clés est refusé"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.jwt.hygiene": {
    "severity": "medium",
@@ -367,6 +677,26 @@
     "CS-JWT",
     "CWE-345"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1550.001"
+    ],
+    "owasp-top10": [
+     "A07:2025"
+    ],
+    "owasp-api": [
+     "API2:2023"
+    ],
+    "cwe": [
+     "CWE-345"
+    ]
+   },
    "title": {
     "en": "How the tokens are made",
     "fr": "Façon dont les jetons sont faits"
@@ -415,8 +745,7 @@
      "fr": "un jeton nomme l'application à laquelle il est destiné"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.oidc.metadata": {
    "severity": "high",
@@ -426,6 +755,24 @@
     "RFC9700",
     "CWE-326"
    ],
+   "maps": {
+    "iso27002": [
+     "8.24",
+     "8.5"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1606"
+    ],
+    "owasp-top10": [
+     "A04:2025"
+    ],
+    "cwe": [
+     "CWE-326"
+    ]
+   },
    "title": {
     "en": "What the issuer publishes",
     "fr": "Ce que l'émetteur publie"
@@ -469,8 +816,7 @@
      "fr": "les clés RSA de l'émetteur font 2048 bits ou plus"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.oidc.flows": {
    "severity": "medium",
@@ -480,6 +826,20 @@
     "CS-OAUTH",
     "PS-OAUTH"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1528"
+    ],
+    "owasp-top10": [
+     "A07:2025"
+    ]
+   },
    "title": {
     "en": "Login flows the issuer offers",
     "fr": "Parcours de connexion offerts par l'émetteur"
@@ -528,8 +888,7 @@
      "fr": "le parcours par mot de passe n'est pas offert"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.sso.redirect": {
    "severity": "high",
@@ -540,6 +899,28 @@
     "CS-OAUTH",
     "CWE-601"
    ],
+   "maps": {
+    "iso27002": [
+     "8.5",
+     "8.26"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1528",
+     "T1566.002"
+    ],
+    "owasp-top10": [
+     "A07:2025"
+    ],
+    "owasp-wstg": [
+     "WSTG-ATHZ-05"
+    ],
+    "cwe": [
+     "CWE-601"
+    ]
+   },
    "title": {
     "en": "Return address after login",
     "fr": "Adresse de retour après connexion"
@@ -588,8 +969,7 @@
      "fr": "une adresse de retour qui ne fait que ressembler à la vraie est refusée"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.sso.session": {
    "severity": "medium",
@@ -599,6 +979,26 @@
     "CWE-1004",
     "CWE-1021"
    ],
+   "maps": {
+    "iso27002": [
+     "8.26",
+     "8.5"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1539"
+    ],
+    "owasp-top10": [
+     "A07:2025",
+     "A02:2025"
+    ],
+    "cwe": [
+     "CWE-1004",
+     "CWE-1021"
+    ]
+   },
    "title": {
     "en": "Login page: cookies and framing",
     "fr": "Page de connexion : cookies et encadrement"
@@ -639,8 +1039,7 @@
      "fr": "la page de connexion interdit d'être affichée dans un autre site"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.sso.audience": {
    "severity": "high",
@@ -650,6 +1049,27 @@
     "API2",
     "CWE-345"
    ],
+   "maps": {
+    "iso27002": [
+     "8.3",
+     "8.5"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1550.001"
+    ],
+    "owasp-top10": [
+     "A01:2025"
+    ],
+    "owasp-api": [
+     "API2:2023"
+    ],
+    "cwe": [
+     "CWE-345"
+    ]
+   },
    "title": {
     "en": "Token of another application",
     "fr": "Jeton d'une autre application"
@@ -694,8 +1114,7 @@
      "fr": "un jeton émis pour une autre application est refusé"
     }
    },
-   "family": "access",
-   "layer": "identity"
+   "family": "access"
   },
   "id.authz.admin": {
    "severity": "critical",
@@ -706,6 +1125,31 @@
     "CWE-285",
     "CWE-306"
    ],
+   "maps": {
+    "iso27002": [
+     "8.2",
+     "8.3"
+    ],
+    "dora": [
+     "art9.4"
+    ],
+    "attack": [
+     "T1078"
+    ],
+    "owasp-top10": [
+     "A01:2025"
+    ],
+    "owasp-api": [
+     "API5:2023"
+    ],
+    "owasp-wstg": [
+     "WSTG-ATHZ-02"
+    ],
+    "cwe": [
+     "CWE-285",
+     "CWE-306"
+    ]
+   },
    "title": {
     "en": "Administration routes",
     "fr": "Routes d'administration"
@@ -750,424 +1194,263 @@
      "fr": "aucune route d'administration ne répond à un compte ordinaire"
     }
    },
-   "family": "access",
-   "layer": "identity"
-  },
-  "survey.banner": {
-   "severity": "low",
-   "read": [
-    "CWE-200",
-    "SECURE-HEADERS",
-    "WSTG-INFO-02"
-   ],
-   "title": {
-    "en": "What the headers give away",
-    "fr": "Ce que les en-têtes révèlent"
-   },
-   "goal": {
-    "en": "The answers do not name the product or the version of the server in front.",
-    "fr": "Les réponses ne nomment ni le produit ni la version du serveur devant."
-   },
-   "how": {
-    "en": "The base route is read once. Its Server, X-Powered-By, cookie and proxy headers are matched against the known products. Nothing is forced; only the headers already sent are read.",
-    "fr": "La route de base est lue une fois. Ses en-têtes Server, X-Powered-By, cookie et proxy sont comparés aux produits connus. Rien n'est forcé ; seuls les en-têtes déjà envoyés sont lus."
-   },
-   "attack": {
-    "en": "A product and a version named in a header point a reader straight at the known flaws of that exact build, before any other test.",
-    "fr": "Un produit et une version nommés dans un en-tête pointent un lecteur droit sur les failles connues de cette version précise, avant tout autre test."
-   },
-   "control": {
-    "en": "The server does not advertise what it is. A caller cannot tell the product from the headers.",
-    "fr": "Le serveur n'annonce pas ce qu'il est. Un appelant ne peut pas deviner le produit depuis les en-têtes."
-   },
-   "fix": {
-    "en": "Remove or blank the Server and X-Powered-By headers at the front server. Keep the product and its version off every answer.",
-    "fr": "Retirer ou vider les en-têtes Server et X-Powered-By au niveau du serveur frontal. Garder le produit et sa version hors de chaque réponse."
-   },
-   "fixBy": {
-    "tomcat": {
-     "en": "Tomcat: set server=\" \" on the Connector, and xpoweredBy=\"false\".",
-     "fr": "Tomcat : poser server=\" \" sur le Connector, et xpoweredBy=\"false\"."
-    },
-    "apache": {
-     "en": "Apache: ServerTokens Prod and ServerSignature Off.",
-     "fr": "Apache : ServerTokens Prod et ServerSignature Off."
-    },
-    "nginx": {
-     "en": "nginx: server_tokens off; and strip the header at the proxy.",
-     "fr": "nginx : server_tokens off; et retirer l'en-tête au niveau du proxy."
-    },
-    "websphere": {
-     "en": "WebSphere: remove the Server header with a custom property on the web container (com.ibm.ws.webcontainer.disablexPoweredBy and a trim rule on Server).",
-     "fr": "WebSphere : retirer l'en-tête Server via une propriété du conteneur web (com.ibm.ws.webcontainer.disablexPoweredBy et une règle sur Server)."
-    },
-    "apigee": {
-     "en": "Apigee: an AssignMessage policy that removes Server and X-Powered-By from the response.",
-     "fr": "Apigee : une politique AssignMessage qui retire Server et X-Powered-By de la réponse."
-    }
-   },
-   "checks": {
-    "quiet": {
-     "en": "the headers name no product",
-     "fr": "les en-têtes ne nomment aucun produit"
-    },
-    "version": {
-     "en": "no version number is in the open",
-     "fr": "aucun numéro de version n'est en clair"
-    }
-   },
-   "family": "survey",
-   "layer": "survey"
-  },
-  "survey.errors": {
-   "severity": "low",
-   "read": [
-    "CWE-209-INFO",
-    "WSTG-INFO-02"
-   ],
-   "title": {
-    "en": "Errors that name the stack",
-    "fr": "Erreurs qui nomment la pile"
-   },
-   "goal": {
-    "en": "A page for an address that does not exist names no framework and shows no stack trace.",
-    "fr": "Une page pour une adresse qui n'existe pas ne nomme aucun cadriciel et ne montre aucune trace."
-   },
-   "how": {
-    "en": "One address that does not exist is read. The page is matched against the words that name a framework or a server.",
-    "fr": "Une adresse qui n'existe pas est lue. La page est comparée aux mots qui nomment un cadriciel ou un serveur."
-   },
-   "attack": {
-    "en": "A stack trace or a framework name in an error page tells a reader the exact stack, and sometimes a file path or a class, with no effort.",
-    "fr": "Une trace ou un nom de cadriciel dans une page d'erreur donne au lecteur la pile exacte, parfois un chemin de fichier ou une classe, sans effort."
-   },
-   "control": {
-    "en": "Error pages are generic. They carry a status and nothing about the stack behind.",
-    "fr": "Les pages d'erreur sont génériques. Elles portent un code et rien sur la pile derrière."
-   },
-   "fix": {
-    "en": "Return a generic error page for 404 and 500. Keep stack traces and framework names in the logs, never in the answer.",
-    "fr": "Renvoyer une page d'erreur générique pour 404 et 500. Garder les traces et les noms de cadriciel dans les journaux, jamais dans la réponse."
-   },
-   "fixBy": {
-    "spring": {
-     "en": "Spring: server.error.include-stacktrace=never and include-message=never; a @ControllerAdvice that returns a plain body.",
-     "fr": "Spring : server.error.include-stacktrace=never et include-message=never ; un @ControllerAdvice qui renvoie un corps neutre."
-    },
-    "tomcat": {
-     "en": "Tomcat: an <error-page> for 404 and 500 in web.xml, and a custom ErrorReportValve that writes nothing (showReport=\"false\" showServerInfo=\"false\").",
-     "fr": "Tomcat : une <error-page> pour 404 et 500 dans web.xml, et un ErrorReportValve qui n'écrit rien (showReport=\"false\" showServerInfo=\"false\")."
-    },
-    "struts": {
-     "en": "Struts: a global-exception-mapping to a generic result, and devMode off.",
-     "fr": "Struts : un global-exception-mapping vers un résultat générique, et devMode désactivé."
-    }
-   },
-   "checks": {
-    "generic": {
-     "en": "the error page names no product",
-     "fr": "la page d'erreur ne nomme aucun produit"
-    }
-   },
-   "family": "survey",
-   "layer": "survey"
-  },
-  "srv.headers": {
-   "severity": "medium",
-   "read": [
-    "SECURE-HEADERS",
-    "CWE-693"
-   ],
-   "title": {
-    "en": "Response headers that protect the browser",
-    "fr": "En-têtes de réponse qui protègent le navigateur"
-   },
-   "goal": {
-    "en": "The answers carry the headers that stop type sniffing, referrer leaks and framing.",
-    "fr": "Les réponses portent les en-têtes qui arrêtent le sniff de type, les fuites de référent et l'affichage en cadre."
-   },
-   "how": {
-    "en": "The base route is read once. Its security headers are checked for presence.",
-    "fr": "La route de base est lue une fois. La présence de ses en-têtes de sécurité est vérifiée."
-   },
-   "attack": {
-    "en": "Without these headers a browser can be made to guess a content type, leak the page address to another site, or show the page inside a frame that tricks a click.",
-    "fr": "Sans ces en-têtes, un navigateur peut être amené à deviner un type, à fuiter l'adresse de la page vers un autre site, ou à afficher la page dans un cadre qui piège un clic."
-   },
-   "control": {
-    "en": "Every answer carries X-Content-Type-Options, Referrer-Policy, a frame rule, and transport security over https.",
-    "fr": "Chaque réponse porte X-Content-Type-Options, Referrer-Policy, une règle de cadre, et la sécurité de transport en https."
-   },
-   "fix": {
-    "en": "Set the headers at the front server or the application, for every answer.",
-    "fr": "Poser les en-têtes au serveur frontal ou dans l'application, pour chaque réponse."
-   },
-   "fixBy": {
-    "nginx": {
-     "en": "nginx: add_header for X-Content-Type-Options nosniff, Referrer-Policy, and Strict-Transport-Security (always).",
-     "fr": "nginx : add_header pour X-Content-Type-Options nosniff, Referrer-Policy et Strict-Transport-Security (always)."
-    },
-    "apache": {
-     "en": "Apache: Header always set for each of them in the virtual host.",
-     "fr": "Apache : Header always set pour chacun dans le virtual host."
-    },
-    "tomcat": {
-     "en": "Tomcat: the HttpHeaderSecurityFilter in web.xml sets them for the whole application.",
-     "fr": "Tomcat : le HttpHeaderSecurityFilter dans web.xml les pose pour toute l'application."
-    },
-    "spring": {
-     "en": "Spring Security: headers() sets the defaults; add referrerPolicy and a frameOptions rule.",
-     "fr": "Spring Security : headers() pose les défauts ; ajouter referrerPolicy et une règle frameOptions."
-    },
-    "apigee": {
-     "en": "Apigee: an AssignMessage policy that adds the headers to every response.",
-     "fr": "Apigee : une politique AssignMessage qui ajoute les en-têtes à chaque réponse."
-    }
-   },
-   "checks": {
-    "nosniff": {
-     "en": "X-Content-Type-Options is set",
-     "fr": "X-Content-Type-Options est posé"
-    },
-    "referrer": {
-     "en": "Referrer-Policy is set",
-     "fr": "Referrer-Policy est posé"
-    },
-    "permissions": {
-     "en": "Permissions-Policy is set",
-     "fr": "Permissions-Policy est posé"
-    },
-    "frame": {
-     "en": "a frame rule keeps the page out of other sites",
-     "fr": "une règle de cadre garde la page hors des autres sites"
-    },
-    "hsts": {
-     "en": "transport security is set over https",
-     "fr": "la sécurité de transport est posée en https"
-    },
-    "http": {
-     "en": "the server is reached over https",
-     "fr": "le serveur est joint en https"
-    }
-   },
-   "family": "hardening",
-   "layer": "server"
-  },
-  "srv.methods": {
-   "severity": "low",
-   "read": [
-    "WSTG-CONF-06",
-    "CWE-693"
-   ],
-   "title": {
-    "en": "Methods the server should refuse",
-    "fr": "Méthodes que le serveur doit refuser"
-   },
-   "goal": {
-    "en": "The server refuses TRACE, which only echoes the request back.",
-    "fr": "Le serveur refuse TRACE, qui ne fait que renvoyer la requête."
-   },
-   "how": {
-    "en": "One TRACE request is sent to the base route. The server should not answer it with success.",
-    "fr": "Une requête TRACE est envoyée à la route de base. Le serveur ne devrait pas y répondre avec succès."
-   },
-   "attack": {
-    "en": "A server that answers TRACE echoes the request, headers included. Combined with a script flaw it can read headers a script should never see.",
-    "fr": "Un serveur qui répond à TRACE renvoie la requête, en-têtes compris. Avec une faille de script, cela peut lire des en-têtes qu'un script ne devrait jamais voir."
-   },
-   "control": {
-    "en": "TRACE is refused with 405 or 501.",
-    "fr": "TRACE est refusé avec 405 ou 501."
-   },
-   "fix": {
-    "en": "Turn off TRACE at the server.",
-    "fr": "Désactiver TRACE au niveau du serveur."
-   },
-   "fixBy": {
-    "tomcat": {
-     "en": "Tomcat: allowTrace is false by default on the Connector; keep it so.",
-     "fr": "Tomcat : allowTrace est faux par défaut sur le Connector ; le garder ainsi."
-    },
-    "apache": {
-     "en": "Apache: TraceEnable off.",
-     "fr": "Apache : TraceEnable off."
-    },
-    "nginx": {
-     "en": "nginx: nginx does not answer TRACE; keep any proxy from forwarding it.",
-     "fr": "nginx : nginx ne répond pas à TRACE ; empêcher tout proxy de le transmettre."
-    },
-    "websphere": {
-     "en": "WebSphere: set the DisallowServeServletsByClassName and disable TRACE on the web container.",
-     "fr": "WebSphere : désactiver TRACE sur le conteneur web."
-    }
-   },
-   "checks": {
-    "trace": {
-     "en": "TRACE is refused",
-     "fr": "TRACE est refusé"
-    }
-   },
-   "family": "hardening",
-   "layer": "server"
-  },
-  "srv.manage": {
-   "severity": "high",
-   "read": [
-    "WSTG-CONF-02",
-    "CWE-693"
-   ],
-   "title": {
-    "en": "Default management application",
-    "fr": "Application d'administration par défaut"
-   },
-   "goal": {
-    "en": "The management application a server ships with is not reachable.",
-    "fr": "L'application d'administration livrée avec le serveur n'est pas joignable."
-   },
-   "how": {
-    "en": "The default management paths of each declared or found server are read. None should answer.",
-    "fr": "Les chemins d'administration par défaut de chaque serveur déclaré ou trouvé sont lus. Aucun ne doit répondre."
-   },
-   "attack": {
-    "en": "A default management console left in place often keeps a default account or a known flaw, and it gives control of the server.",
-    "fr": "Une console d'administration par défaut laissée en place garde souvent un compte par défaut ou une faille connue, et elle donne le contrôle du serveur."
-   },
-   "control": {
-    "en": "The default management application is removed, so its paths return not found.",
-    "fr": "L'application d'administration par défaut est retirée, donc ses chemins renvoient introuvable."
-   },
-   "fix": {
-    "en": "Remove the management application from any server that does not need it. Where it is needed, move it and put it behind a dedicated account and the internal network.",
-    "fr": "Retirer l'application d'administration de tout serveur qui n'en a pas besoin. Là où elle sert, la déplacer et la mettre derrière un compte dédié et le réseau interne."
-   },
-   "fixBy": {
-    "tomcat": {
-     "en": "Tomcat: delete the manager and host-manager applications from webapps.",
-     "fr": "Tomcat : supprimer les applications manager et host-manager de webapps."
-    },
-    "jboss": {
-     "en": "JBoss or WildFly: bind the management interface to the internal network only, and remove the console where it is not used.",
-     "fr": "JBoss ou WildFly : lier l'interface de gestion au réseau interne seulement, et retirer la console là où elle ne sert pas."
-    },
-    "websphere": {
-     "en": "WebSphere: the admin console (/ibm/console) is reachable only from the management network.",
-     "fr": "WebSphere : la console d'administration (/ibm/console) n'est joignable que depuis le réseau de gestion."
-    }
-   },
-   "checks": {
-    "default": {
-     "en": "no default management path answers",
-     "fr": "aucun chemin d'administration par défaut ne répond"
-    }
-   },
-   "family": "hardening",
-   "layer": "server"
+   "family": "access"
   }
  },
- "references": {
-  "RFC9700": {
-   "title": "RFC 9700: Best Current Practice for OAuth 2.0 Security",
-   "url": "https://www.rfc-editor.org/rfc/rfc9700"
+ "checks": [
+  {
+   "id": "identity.entry",
+   "group": "id.entry",
+   "stage": "discover",
+   "needs": [
+    "route"
+   ],
+   "kind": "code"
   },
-  "RFC7636": {
-   "title": "RFC 7636: Proof Key for Code Exchange",
-   "url": "https://www.rfc-editor.org/rfc/rfc7636"
+  {
+   "id": "identity.issuer",
+   "group": "id.oidc.metadata",
+   "stage": "discover",
+   "kind": "code"
   },
-  "RFC8414": {
-   "title": "RFC 8414: OAuth 2.0 Authorization Server Metadata",
-   "url": "https://www.rfc-editor.org/rfc/rfc8414"
+  {
+   "id": "identity.jwt.none",
+   "group": "id.jwt.none",
+   "needs": [
+    "accepted",
+    "jwt"
+   ],
+   "selectedBy": [
+    "jwt",
+    "oidc",
+    "sso",
+    "keycloak"
+   ],
+   "kind": "code"
   },
-  "RFC6750": {
-   "title": "RFC 6750: OAuth 2.0 Bearer Token Usage",
-   "url": "https://www.rfc-editor.org/rfc/rfc6750"
+  {
+   "id": "identity.jwt.tamper",
+   "group": "id.jwt.tamper",
+   "needs": [
+    "accepted",
+    "jwt"
+   ],
+   "selectedBy": [
+    "jwt",
+    "oidc",
+    "sso",
+    "keycloak"
+   ],
+   "kind": "code"
   },
-  "OIDC-CORE": {
-   "title": "OpenID Connect Core 1.0",
-   "url": "https://openid.net/specs/openid-connect-core-1_0.html"
+  {
+   "id": "identity.jwt.confusion",
+   "group": "id.jwt.confusion",
+   "needs": [
+    "accepted",
+    "jwt",
+    "jwks"
+   ],
+   "selectedBy": [
+    "jwt",
+    "oidc",
+    "sso",
+    "keycloak"
+   ],
+   "kind": "code"
   },
-  "OIDC-DISCOVERY": {
-   "title": "OpenID Connect Discovery 1.0",
-   "url": "https://openid.net/specs/openid-connect-discovery-1_0.html"
+  {
+   "id": "identity.jwt.weak",
+   "group": "id.jwt.weak",
+   "needs": [
+    "accepted",
+    "jwt"
+   ],
+   "selectedBy": [
+    "jwt",
+    "oidc",
+    "sso",
+    "keycloak"
+   ],
+   "kind": "code"
   },
-  "CS-OAUTH": {
-   "title": "OWASP Cheat Sheet: OAuth 2.0",
-   "url": "https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html"
+  {
+   "id": "identity.jwt.keysource",
+   "group": "id.jwt.keysource",
+   "needs": [
+    "accepted",
+    "jwt"
+   ],
+   "selectedBy": [
+    "jwt",
+    "oidc",
+    "sso",
+    "keycloak"
+   ],
+   "kind": "code"
   },
-  "CS-SESSION": {
-   "title": "OWASP Cheat Sheet: Session Management",
-   "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+  {
+   "id": "identity.jwt.hygiene",
+   "group": "id.jwt.hygiene",
+   "needs": [
+    "jwt"
+   ],
+   "selectedBy": [
+    "jwt",
+    "oidc",
+    "sso",
+    "keycloak"
+   ],
+   "kind": "code"
   },
-  "CS-CLICKJACKING": {
-   "title": "OWASP Cheat Sheet: Clickjacking Defense",
-   "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+  {
+   "id": "identity.oidc.metadata",
+   "group": "id.oidc.metadata",
+   "needs": [
+    "metadata"
+   ],
+   "kind": "code"
   },
-  "PS-OAUTH": {
-   "title": "PortSwigger: OAuth 2.0 authentication vulnerabilities",
-   "url": "https://portswigger.net/web-security/oauth"
+  {
+   "id": "identity.oidc.flows",
+   "group": "id.oidc.flows",
+   "needs": [
+    "metadata"
+   ],
+   "kind": "code"
   },
-  "WSTG-ATHZ-05": {
-   "title": "OWASP WSTG: Testing for OAuth Weaknesses",
-   "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/05-Authorization_Testing/05-Testing_for_OAuth_Weaknesses"
+  {
+   "id": "identity.sso.redirect",
+   "group": "id.sso.redirect",
+   "needs": [
+    "metadata",
+    "client",
+    "redirect"
+   ],
+   "selectedBy": [
+    "sso",
+    "keycloak",
+    "oidc"
+   ],
+   "kind": "code"
   },
-  "KEYCLOAK-ADMIN": {
-   "title": "Keycloak: Server Administration Guide",
-   "url": "https://www.keycloak.org/docs/latest/server_admin/"
+  {
+   "id": "identity.sso.session",
+   "group": "id.sso.session",
+   "needs": [
+    "login_page"
+   ],
+   "selectedBy": [
+    "sso",
+    "keycloak",
+    "oidc"
+   ],
+   "kind": "code"
   },
-  "APIGEE-VERIFYJWT": {
-   "title": "Apigee: VerifyJWT policy",
-   "url": "https://cloud.google.com/apigee/docs/api-platform/reference/policies/verify-jwt-policy"
+  {
+   "id": "identity.sso.audience",
+   "group": "id.sso.audience",
+   "needs": [
+    "accepted",
+    "other_token"
+   ],
+   "kind": "code"
   },
-  "CWE-285": {
-   "title": "CWE-285: Improper Authorization",
-   "url": "https://cwe.mitre.org/data/definitions/285.html"
+  {
+   "id": "identity.authz.admin",
+   "group": "id.authz.admin",
+   "needs": [
+    "admin_routes"
+   ],
+   "kind": "code"
   },
-  "CWE-326": {
-   "title": "CWE-326: Inadequate Encryption Strength",
-   "url": "https://cwe.mitre.org/data/definitions/326.html"
-  },
-  "CWE-601": {
-   "title": "CWE-601: URL Redirection to Untrusted Site",
-   "url": "https://cwe.mitre.org/data/definitions/601.html"
-  },
-  "CWE-1004": {
-   "title": "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag",
-   "url": "https://cwe.mitre.org/data/definitions/1004.html"
-  },
-  "CWE-1021": {
-   "title": "CWE-1021: Improper Restriction of Rendered UI Layers or Frames",
-   "url": "https://cwe.mitre.org/data/definitions/1021.html"
-  },
-  "CWE-1391": {
-   "title": "CWE-1391: Use of Weak Credentials",
-   "url": "https://cwe.mitre.org/data/definitions/1391.html"
-  },
-  "CWE-200": {
-   "title": "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor",
-   "url": "https://cwe.mitre.org/data/definitions/200.html"
-  },
-  "CWE-209-INFO": {
-   "title": "CWE-209: Error Message Containing Sensitive Information",
-   "url": "https://cwe.mitre.org/data/definitions/209.html"
-  },
-  "SECURE-HEADERS": {
-   "title": "OWASP Secure Headers Project",
-   "url": "https://owasp.org/www-project-secure-headers/"
-  },
-  "WSTG-INFO-02": {
-   "title": "OWASP WSTG: Fingerprint Web Server",
-   "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server"
-  },
-  "CWE-693": {
-   "title": "CWE-693: Protection Mechanism Failure",
-   "url": "https://cwe.mitre.org/data/definitions/693.html"
-  },
-  "WSTG-CONF-06": {
-   "title": "OWASP WSTG: Test HTTP Methods",
-   "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods"
-  },
-  "WSTG-CONF-02": {
-   "title": "OWASP WSTG: Test Application Platform Configuration",
-   "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/02-Test_Application_Platform_Configuration"
+  {
+   "id": "identity.entry.errors",
+   "group": "id.entry",
+   "needs": [
+    "forged"
+   ],
+   "kind": "code"
   }
- }
+ ],
+ "capabilities": [
+  "reach_without_token",
+  "forge_token",
+  "act_as_admin",
+  "replay_token",
+  "steal_login_code"
+ ],
+ "chains": [
+  {
+   "id": "forge-then-admin",
+   "techs": [
+    "jwt",
+    "oidc",
+    "sso",
+    "keycloak"
+   ],
+   "links": [
+    {
+     "cap": "forge_token",
+     "by": "id.jwt.weak"
+    },
+    {
+     "cap": "act_as_admin",
+     "by": "id.authz.admin"
+    }
+   ]
+  },
+  {
+   "id": "open-then-admin",
+   "techs": [],
+   "links": [
+    {
+     "cap": "reach_without_token",
+     "by": "id.entry"
+    },
+    {
+     "cap": "act_as_admin",
+     "by": "id.authz.admin"
+    }
+   ]
+  },
+  {
+   "id": "forge-then-replay",
+   "techs": [
+    "jwt",
+    "sso",
+    "keycloak",
+    "oidc",
+    "saml"
+   ],
+   "links": [
+    {
+     "cap": "forge_token",
+     "by": "id.jwt.weak"
+    },
+    {
+     "cap": "replay_token",
+     "by": "id.sso.audience"
+    }
+   ]
+  },
+  {
+   "id": "phish-then-forge",
+   "techs": [
+    "sso",
+    "keycloak",
+    "oidc"
+   ],
+   "links": [
+    {
+     "cap": "steal_login_code",
+     "by": "id.sso.redirect"
+    },
+    {
+     "cap": "forge_token",
+     "by": "id.jwt.weak"
+    }
+   ]
+  }
+ ]
 }

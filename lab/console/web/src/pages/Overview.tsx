@@ -111,6 +111,25 @@ export default function Overview() {
         </Panel>
       </div>
 
+      <Panel title={t("ledger.title")} hint={t("ledger.hint")} className="mb-4">
+        {(data?.ledger ?? []).length === 0 ? <p className="text-lab-muted">{t("ledger.none")}</p> : (
+          <ul className="space-y-1.5">
+            {data!.ledger!.slice(0, 12).map((e) => (
+              <li key={e.finding + e.name} className="flex flex-wrap items-baseline gap-x-3">
+                <StateWord kind={e.state === "open" ? "diamond" : "check"} tone={e.state === "open" ? "danger" : "success"}>
+                  {t(e.state === "open" ? "ledger.open" : "ledger.fixed", { date: dateTime(e.since, lang) })}
+                </StateWord>
+                <span><span className="text-lab-ink">{guide.group(e.finding).title}</span> : <span className="text-lab-ink2">{guide.check(e.name)}</span></span>
+                <span className="text-xs text-lab-muted">
+                  {t("ledger.runs", { n: e.failedRuns })}{e.comebacks > 0 && ` · ${t("ledger.comebacks", { n: e.comebacks })}`}
+                </span>
+              </li>
+            ))}
+            {data!.ledger!.length > 12 && <li className="text-lab-muted">+ {data!.ledger!.length - 12}</li>}
+          </ul>
+        )}
+      </Panel>
+
       <Panel title={t("overview.families")} className="mb-4">
         <FamilyTable rows={byFamily(guide, run.verdicts, run.limits)} />
       </Panel>

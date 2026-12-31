@@ -1,0 +1,444 @@
+{
+ "pack": "server",
+ "about": "The transport hardening a server owes any caller. All read-only, all described as data.",
+ "layer": {
+  "id": "server",
+  "order": 2,
+  "title": {
+   "en": "Servers",
+   "fr": "Serveurs"
+  },
+  "play": 2
+ },
+ "technologies": [
+  {
+   "id": "websphere",
+   "label": "IBM WebSphere",
+   "adds": {
+    "en": "Exposed administration console and management ports, Java deserialization on the connectors, default accounts, version and fixes.",
+    "fr": "Console d'administration et ports de gestion exposés, désérialisation Java sur les connecteurs, comptes par défaut, version et correctifs."
+   }
+  },
+  {
+   "id": "tomcat",
+   "label": "Apache Tomcat",
+   "adds": {
+    "en": "Exposed manager application, open AJP connector, default accounts, sample pages, version and fixes.",
+    "fr": "Application manager exposée, connecteur AJP ouvert, comptes par défaut, pages d'exemple, version et correctifs."
+   }
+  },
+  {
+   "id": "jboss",
+   "label": "JBoss, WildFly",
+   "adds": {
+    "en": "Exposed management console and interfaces, Java deserialization on remote calls, default accounts, version and fixes.",
+    "fr": "Console et interfaces de gestion exposées, désérialisation Java sur les appels distants, comptes par défaut, version et correctifs."
+   }
+  },
+  {
+   "id": "apache",
+   "label": "Apache HTTP Server",
+   "adds": {
+    "en": "Paths read differently by Apache and by the server behind it, exposed status pages, proxy rules that are too wide.",
+    "fr": "Chemins lus différemment par Apache et par le serveur derrière lui, pages d'état exposées, règles de proxy trop larges."
+   }
+  },
+  {
+   "id": "nginx",
+   "label": "nginx",
+   "adds": {
+    "en": "Paths read differently by nginx and by the server behind it, exposed status page, proxy rules that are too wide.",
+    "fr": "Chemins lus différemment par nginx et par le serveur derrière lui, page d'état exposée, règles de proxy trop larges."
+   }
+  }
+ ],
+ "references": {
+  "CWE-693": {
+   "title": "CWE-693: Protection Mechanism Failure",
+   "url": "https://cwe.mitre.org/data/definitions/693.html"
+  },
+  "SECURE-HEADERS": {
+   "title": "OWASP Secure Headers Project",
+   "url": "https://owasp.org/www-project-secure-headers/"
+  },
+  "WSTG-CONF-02": {
+   "title": "OWASP WSTG: Test Application Platform Configuration",
+   "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/02-Test_Application_Platform_Configuration"
+  },
+  "WSTG-CONF-06": {
+   "title": "OWASP WSTG: Test HTTP Methods",
+   "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods"
+  }
+ },
+ "groups": {
+  "srv.headers": {
+   "severity": "medium",
+   "read": [
+    "SECURE-HEADERS",
+    "CWE-693"
+   ],
+   "maps": {
+    "iso27002": [
+     "8.9",
+     "8.26"
+    ],
+    "dora": [
+     "art9"
+    ],
+    "owasp-top10": [
+     "A02:2025"
+    ],
+    "owasp-api": [
+     "API8:2023"
+    ],
+    "cwe": [
+     "CWE-693"
+    ]
+   },
+   "title": {
+    "en": "Response headers that protect the browser",
+    "fr": "En-têtes de réponse qui protègent le navigateur"
+   },
+   "goal": {
+    "en": "The answers carry the headers that stop type sniffing, referrer leaks and framing.",
+    "fr": "Les réponses portent les en-têtes qui arrêtent le sniff de type, les fuites de référent et l'affichage en cadre."
+   },
+   "how": {
+    "en": "The base route is read once. Its security headers are checked for presence.",
+    "fr": "La route de base est lue une fois. La présence de ses en-têtes de sécurité est vérifiée."
+   },
+   "attack": {
+    "en": "Without these headers a browser can be made to guess a content type, leak the page address to another site, or show the page inside a frame that tricks a click.",
+    "fr": "Sans ces en-têtes, un navigateur peut être amené à deviner un type, à fuiter l'adresse de la page vers un autre site, ou à afficher la page dans un cadre qui piège un clic."
+   },
+   "control": {
+    "en": "Every answer carries X-Content-Type-Options, Referrer-Policy, a frame rule, and transport security over https.",
+    "fr": "Chaque réponse porte X-Content-Type-Options, Referrer-Policy, une règle de cadre, et la sécurité de transport en https."
+   },
+   "fix": {
+    "en": "Set the headers at the front server or the application, for every answer.",
+    "fr": "Poser les en-têtes au serveur frontal ou dans l'application, pour chaque réponse."
+   },
+   "fixBy": {
+    "nginx": {
+     "en": "nginx: add_header for X-Content-Type-Options nosniff, Referrer-Policy, and Strict-Transport-Security (always).",
+     "fr": "nginx : add_header pour X-Content-Type-Options nosniff, Referrer-Policy et Strict-Transport-Security (always)."
+    },
+    "apache": {
+     "en": "Apache: Header always set for each of them in the virtual host.",
+     "fr": "Apache : Header always set pour chacun dans le virtual host."
+    },
+    "tomcat": {
+     "en": "Tomcat: the HttpHeaderSecurityFilter in web.xml sets them for the whole application.",
+     "fr": "Tomcat : le HttpHeaderSecurityFilter dans web.xml les pose pour toute l'application."
+    },
+    "spring": {
+     "en": "Spring Security: headers() sets the defaults; add referrerPolicy and a frameOptions rule.",
+     "fr": "Spring Security : headers() pose les défauts ; ajouter referrerPolicy et une règle frameOptions."
+    },
+    "apigee": {
+     "en": "Apigee: an AssignMessage policy that adds the headers to every response.",
+     "fr": "Apigee : une politique AssignMessage qui ajoute les en-têtes à chaque réponse."
+    }
+   },
+   "checks": {
+    "nosniff": {
+     "en": "X-Content-Type-Options is set",
+     "fr": "X-Content-Type-Options est posé"
+    },
+    "referrer": {
+     "en": "Referrer-Policy is set",
+     "fr": "Referrer-Policy est posé"
+    },
+    "permissions": {
+     "en": "Permissions-Policy is set",
+     "fr": "Permissions-Policy est posé"
+    },
+    "frame": {
+     "en": "a frame rule keeps the page out of other sites",
+     "fr": "une règle de cadre garde la page hors des autres sites"
+    },
+    "hsts": {
+     "en": "transport security is set over https",
+     "fr": "la sécurité de transport est posée en https"
+    },
+    "http": {
+     "en": "the server is reached over https",
+     "fr": "le serveur est joint en https"
+    },
+    "reachable": {
+     "en": "the server answers",
+     "fr": "le serveur répond"
+    }
+   },
+   "family": "hardening"
+  },
+  "srv.methods": {
+   "severity": "low",
+   "read": [
+    "WSTG-CONF-06",
+    "CWE-693"
+   ],
+   "maps": {
+    "iso27002": [
+     "8.9"
+    ],
+    "dora": [
+     "art9"
+    ],
+    "owasp-top10": [
+     "A02:2025"
+    ],
+    "owasp-api": [
+     "API8:2023"
+    ],
+    "owasp-wstg": [
+     "WSTG-CONF-06"
+    ],
+    "cwe": [
+     "CWE-693"
+    ]
+   },
+   "title": {
+    "en": "Methods the server should refuse",
+    "fr": "Méthodes que le serveur doit refuser"
+   },
+   "goal": {
+    "en": "The server refuses TRACE, which only echoes the request back.",
+    "fr": "Le serveur refuse TRACE, qui ne fait que renvoyer la requête."
+   },
+   "how": {
+    "en": "One TRACE request is sent to the base route. The server should not answer it with success.",
+    "fr": "Une requête TRACE est envoyée à la route de base. Le serveur ne devrait pas y répondre avec succès."
+   },
+   "attack": {
+    "en": "A server that answers TRACE echoes the request, headers included. Combined with a script flaw it can read headers a script should never see.",
+    "fr": "Un serveur qui répond à TRACE renvoie la requête, en-têtes compris. Avec une faille de script, cela peut lire des en-têtes qu'un script ne devrait jamais voir."
+   },
+   "control": {
+    "en": "TRACE is refused with 405 or 501.",
+    "fr": "TRACE est refusé avec 405 ou 501."
+   },
+   "fix": {
+    "en": "Turn off TRACE at the server.",
+    "fr": "Désactiver TRACE au niveau du serveur."
+   },
+   "fixBy": {
+    "tomcat": {
+     "en": "Tomcat: allowTrace is false by default on the Connector; keep it so.",
+     "fr": "Tomcat : allowTrace est faux par défaut sur le Connector ; le garder ainsi."
+    },
+    "apache": {
+     "en": "Apache: TraceEnable off.",
+     "fr": "Apache : TraceEnable off."
+    },
+    "nginx": {
+     "en": "nginx: nginx does not answer TRACE; keep any proxy from forwarding it.",
+     "fr": "nginx : nginx ne répond pas à TRACE ; empêcher tout proxy de le transmettre."
+    },
+    "websphere": {
+     "en": "WebSphere: set the DisallowServeServletsByClassName and disable TRACE on the web container.",
+     "fr": "WebSphere : désactiver TRACE sur le conteneur web."
+    }
+   },
+   "checks": {
+    "trace": {
+     "en": "TRACE is refused",
+     "fr": "TRACE est refusé"
+    }
+   },
+   "family": "hardening"
+  },
+  "srv.manage": {
+   "severity": "high",
+   "read": [
+    "WSTG-CONF-02",
+    "CWE-693"
+   ],
+   "maps": {
+    "iso27002": [
+     "8.9",
+     "8.2"
+    ],
+    "dora": [
+     "art9"
+    ],
+    "attack": [
+     "T1190"
+    ],
+    "owasp-top10": [
+     "A02:2025"
+    ],
+    "owasp-api": [
+     "API8:2023"
+    ],
+    "owasp-wstg": [
+     "WSTG-CONF-02"
+    ],
+    "cwe": [
+     "CWE-693"
+    ]
+   },
+   "title": {
+    "en": "Default management application",
+    "fr": "Application d'administration par défaut"
+   },
+   "goal": {
+    "en": "The management application a server ships with is not reachable.",
+    "fr": "L'application d'administration livrée avec le serveur n'est pas joignable."
+   },
+   "how": {
+    "en": "The default management paths of each declared or found server are read. None should answer.",
+    "fr": "Les chemins d'administration par défaut de chaque serveur déclaré ou trouvé sont lus. Aucun ne doit répondre."
+   },
+   "attack": {
+    "en": "A default management console left in place often keeps a default account or a known flaw, and it gives control of the server.",
+    "fr": "Une console d'administration par défaut laissée en place garde souvent un compte par défaut ou une faille connue, et elle donne le contrôle du serveur."
+   },
+   "control": {
+    "en": "The default management application is removed, so its paths return not found.",
+    "fr": "L'application d'administration par défaut est retirée, donc ses chemins renvoient introuvable."
+   },
+   "fix": {
+    "en": "Remove the management application from any server that does not need it. Where it is needed, move it and put it behind a dedicated account and the internal network.",
+    "fr": "Retirer l'application d'administration de tout serveur qui n'en a pas besoin. Là où elle sert, la déplacer et la mettre derrière un compte dédié et le réseau interne."
+   },
+   "fixBy": {
+    "tomcat": {
+     "en": "Tomcat: delete the manager and host-manager applications from webapps.",
+     "fr": "Tomcat : supprimer les applications manager et host-manager de webapps."
+    },
+    "jboss": {
+     "en": "JBoss or WildFly: bind the management interface to the internal network only, and remove the console where it is not used.",
+     "fr": "JBoss ou WildFly : lier l'interface de gestion au réseau interne seulement, et retirer la console là où elle ne sert pas."
+    },
+    "websphere": {
+     "en": "WebSphere: the admin console (/ibm/console) is reachable only from the management network.",
+     "fr": "WebSphere : la console d'administration (/ibm/console) n'est joignable que depuis le réseau de gestion."
+    }
+   },
+   "checks": {
+    "default": {
+     "en": "no default management path answers",
+     "fr": "aucun chemin d'administration par défaut ne répond"
+    }
+   },
+   "family": "hardening"
+  }
+ },
+ "checks": [
+  {
+   "id": "server.headers",
+   "group": "srv.headers",
+   "needs": [
+    "base"
+   ],
+   "kind": "http",
+   "request": {
+    "method": "GET",
+    "at": "base",
+    "note": "reading the response headers"
+   },
+   "unreachable": "reachable",
+   "rules": [
+    {
+     "key": "nosniff",
+     "header": "x-content-type-options"
+    },
+    {
+     "key": "referrer",
+     "header": "referrer-policy"
+    },
+    {
+     "key": "permissions",
+     "header": "permissions-policy"
+    },
+    {
+     "key": "frame",
+     "any": [
+      {
+       "header": "x-frame-options"
+      },
+      {
+       "header": "content-security-policy",
+       "contains": "frame-ancestors"
+      }
+     ],
+     "held": "a frame rule is set",
+     "failed": "no X-Frame-Options and no frame-ancestors"
+    },
+    {
+     "key": "hsts",
+     "header": "strict-transport-security",
+     "when": "https"
+    },
+    {
+     "limit": "http",
+     "when": "http",
+     "failed": "the server is reached over http, so transport security cannot apply"
+    }
+   ]
+  },
+  {
+   "id": "server.methods",
+   "group": "srv.methods",
+   "needs": [
+    "base"
+   ],
+   "kind": "http",
+   "request": {
+    "method": "TRACE",
+    "at": "base",
+    "note": "a TRACE request"
+   },
+   "rules": [
+    {
+     "key": "trace",
+     "statusNot": "2xx",
+     "held": "status {status} to TRACE",
+     "failed": "status {status} to TRACE (the request was echoed)"
+    }
+   ]
+  },
+  {
+   "id": "server.manage",
+   "group": "srv.manage",
+   "needs": [
+    "root"
+   ],
+   "selectedBy": [
+    "tomcat",
+    "jboss",
+    "websphere"
+   ],
+   "kind": "http",
+   "request": {
+    "method": "GET",
+    "at": "root",
+    "note": "a default management path",
+    "pathsBy": {
+     "tomcat": [
+      "/manager/html",
+      "/host-manager/html"
+     ],
+     "jboss": [
+      "/admin-console/",
+      "/management"
+     ],
+     "websphere": [
+      "/ibm/console",
+      "/admin"
+     ]
+    }
+   },
+   "rules": [
+    {
+     "key": "default",
+     "noAnswer": "2xx",
+     "held": "no default management path answers",
+     "failed": "default management paths that answer: {paths}"
+    }
+   ]
+  }
+ ]
+}

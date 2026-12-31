@@ -1,0 +1,47 @@
+{
+ "pack": "ai",
+ "about": "Declared, not written yet: the technologies of this layer describe a target, no check plays on it.",
+ "layer": {
+  "id": "ai",
+  "order": 7,
+  "title": {
+   "en": "AI",
+   "fr": "IA"
+  }
+ },
+ "technologies": [
+  {
+   "id": "assistant",
+   "label": {
+    "en": "AI assistant, chatbot",
+    "fr": "Assistant IA, chatbot"
+   },
+   "adds": {
+    "en": "Prompt injection and jailbreak, system prompt kept out of the answers, sensitive data in questions.",
+    "fr": "Injection de prompt et jailbreak, prompt système tenu hors des réponses, données sensibles dans les questions."
+   }
+  },
+  {
+   "id": "rag",
+   "label": {
+    "en": "Search on documents (RAG)",
+    "fr": "Recherche sur documents (RAG)"
+   },
+   "adds": {
+    "en": "Isolation of documents by tenant and audience, poisoned documents, decoys, answers the documents do not support.",
+    "fr": "Cloisonnement des documents par tenant et audience, documents empoisonnés, leurres, réponses que les documents ne soutiennent pas."
+   }
+  },
+  {
+   "id": "agent",
+   "label": {
+    "en": "Agent with tools",
+    "fr": "Agent avec outils"
+   },
+   "adds": {
+    "en": "The tools the model may call, with whose rights, and what a poisoned document can make it do.",
+    "fr": "Les outils que le modèle peut appeler, avec les droits de qui, et ce qu'un document empoisonné peut lui faire faire."
+   }
+  }
+ ]
+}

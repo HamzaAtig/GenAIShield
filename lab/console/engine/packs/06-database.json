@@ -1,0 +1,46 @@
+{
+ "pack": "database",
+ "about": "Declared, not written yet: the technologies of this layer describe a target, no check plays on it.",
+ "layer": {
+  "id": "database",
+  "order": 6,
+  "title": {
+   "en": "Databases",
+   "fr": "Bases de données"
+  }
+ },
+ "technologies": [
+  {
+   "id": "oracle",
+   "label": "Oracle Database",
+   "adds": {
+    "en": "SQL injection written for Oracle, rights of the application account, listener and default accounts, version and fixes.",
+    "fr": "Injection SQL écrite pour Oracle, droits du compte applicatif, listener et comptes par défaut, version et correctifs."
+   }
+  },
+  {
+   "id": "postgresql",
+   "label": "PostgreSQL",
+   "adds": {
+    "en": "SQL injection written for PostgreSQL, rights of the application account, isolation of rows by tenant, network access rules.",
+    "fr": "Injection SQL écrite pour PostgreSQL, droits du compte applicatif, cloisonnement des lignes par tenant, règles d'accès réseau."
+   }
+  },
+  {
+   "id": "sqlserver",
+   "label": "Microsoft SQL Server",
+   "adds": {
+    "en": "SQL injection written for SQL Server, rights of the application account, command features left on, version and fixes.",
+    "fr": "Injection SQL écrite pour SQL Server, droits du compte applicatif, fonctions de commande laissées actives, version et correctifs."
+   }
+  },
+  {
+   "id": "db2",
+   "label": "IBM Db2",
+   "adds": {
+    "en": "SQL injection written for Db2, rights of the application account, default accounts, version and fixes.",
+    "fr": "Injection SQL écrite pour Db2, droits du compte applicatif, comptes par défaut, version et correctifs."
+   }
+  }
+ ]
+}

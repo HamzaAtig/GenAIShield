@@ -24,7 +24,7 @@ export default function CampaignLaunch({ run, onChanged }: { run: LaunchState["r
   const { targets, loaded } = useTargets();
   const ready = targets.filter((target) => missing(target).length === 0);
   const [chosen, setChosen] = useState("");
-  const [steering, setSteering] = useState<"pseudo" | "human">("pseudo");
+  const [steering, setSteering] = useState<"pseudo" | "human" | "llm">("pseudo");
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,18 +117,17 @@ export default function CampaignLaunch({ run, onChanged }: { run: LaunchState["r
                 <div>
                   <div className="text-xs text-lab-muted mb-1">{t("draft.steering")}</div>
                   <div className="flex border border-lab-border rounded overflow-hidden w-fit" role="group">
-                    {(["pseudo", "human"] as const).map((mode) => (
+                    {(["pseudo", "human", "llm"] as const).map((mode) => (
                       <button key={mode} type="button" disabled={running || waiting}
                               onClick={() => setSteering(mode)}
                               className={`px-3 py-1 text-sm ${steering === mode ? "bg-lab-surface text-lab-ink" : "text-lab-ink2 hover:bg-lab-surface"}`}>
-                        {t(mode === "pseudo" ? "steer.auto" : "steer.hitl")}
+                        {t(mode === "pseudo" ? "steer.auto" : mode === "human" ? "steer.hitl" : "steer.llm")}
                       </button>
                     ))}
-                    <span className="px-3 py-1 text-sm text-lab-muted border-l border-lab-border cursor-not-allowed">
-                      {t("steer.llm")} <span className="text-xs">({t("steer.soon")})</span>
-                    </span>
                   </div>
-                  <div className="text-xs text-lab-muted mt-1">{t(steering === "pseudo" ? "steer.auto.text" : "steer.hitl.text")}</div>
+                  <div className="text-xs text-lab-muted mt-1">
+                    {t(steering === "pseudo" ? "steer.auto.text" : steering === "human" ? "steer.hitl.text" : "steer.llm.text")}
+                  </div>
                 </div>
                 <div className="text-lab-ink2 text-xs">{t("campaign.rules", { rate: target?.maxRate || "5" })}</div>
               </div>

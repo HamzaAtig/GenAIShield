@@ -17,6 +17,8 @@ export interface Guide {
   families: string[];
   severityText: (severity: Severity) => string;
   reference: (id: string) => { title: string; url: string } | undefined;
+  /** The framework entries a group answers to: ISO/IEC 27002, DORA, OWASP, MITRE. */
+  frameworks: (tag: string) => { framework: string; id: string; label: string; title: string; url: string }[];
   references: { id: string; title: string; url: string; usedBy: string[] }[];
 }
 
@@ -55,6 +57,13 @@ export function buildGuide(guides: Guides | null, lang: Lang, failed = false): G
     families: Object.keys(en?.families ?? {}),
     severityText: (severity) => local?.severities[severity] ?? en?.severities[severity] ?? "",
     reference: (id) => en?.references?.[id],
+    frameworks: (tag) => Object.entries(en?.groups[tag]?.maps ?? {}).flatMap(([name, ids]) => {
+      const framework = en?.frameworks?.[name];
+      return framework ? ids.filter((id) => framework.entries[id]).map((id) => ({
+        framework: framework.title, id, title: framework.entries[id].title, url: framework.entries[id].url ?? framework.url,
+        label: `${framework.short ?? ""} ${framework.entries[id].label ?? id}`.trim(),
+      })) : [];
+    }),
     references: Object.entries(en?.references ?? {}).map(([id, ref]) => ({
       id, ...ref, usedBy: tags.filter((tag) => en?.groups[tag].read?.includes(id)).map((tag) => group(tag).title),
     })),

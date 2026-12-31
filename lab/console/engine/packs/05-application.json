@@ -1,0 +1,84 @@
+{
+ "pack": "application",
+ "about": "Declared, not written yet: the technologies of this layer describe a target, no check plays on it.",
+ "layer": {
+  "id": "application",
+  "order": 5,
+  "title": {
+   "en": "Application code",
+   "fr": "Code applicatif"
+  }
+ },
+ "technologies": [
+  {
+   "id": "java",
+   "label": "Java",
+   "adds": {
+    "en": "Java deserialization, libraries with known flaws, version of the runtime.",
+    "fr": "Désérialisation Java, bibliothèques aux failles connues, version de l'environnement d'exécution."
+   }
+  },
+  {
+   "id": "spring",
+   "label": "Spring",
+   "adds": {
+    "en": "Management endpoints (actuator), automatic binding of request fields, expression injection, version and fixes.",
+    "fr": "Points d'accès d'administration (actuator), liaison automatique des champs de requête, injection d'expressions, version et correctifs."
+   }
+  },
+  {
+   "id": "struts",
+   "label": "Struts",
+   "adds": {
+    "en": "Expression injection (OGNL), version and known fixes, file upload.",
+    "fr": "Injection d'expressions (OGNL), version et correctifs connus, envoi de fichiers."
+   }
+  },
+  {
+   "id": "ejb",
+   "label": "EJB",
+   "adds": {
+    "en": "Exposed remote interfaces, deserialization, calls that no role check guards.",
+    "fr": "Interfaces distantes exposées, désérialisation, appels qu'aucun contrôle de rôle ne garde."
+   }
+  },
+  {
+   "id": "jsp",
+   "label": "JSP",
+   "adds": {
+    "en": "Upload of files that the server would run, data written to the page without escaping, error pages that tell too much.",
+    "fr": "Envoi de fichiers que le serveur exécuterait, données écrites dans la page sans échappement, pages d'erreur trop bavardes."
+   }
+  },
+  {
+   "id": "jquery",
+   "label": "jQuery",
+   "adds": {
+    "en": "Version and known flaws, unsafe data written into the page by the browser.",
+    "fr": "Version et failles connues, données non sûres écrites dans la page par le navigateur."
+   }
+  },
+  {
+   "id": "rest",
+   "label": {
+    "en": "REST API",
+    "fr": "API REST"
+   },
+   "adds": {
+    "en": "Objects of another user reached by changing an identifier, fields a caller should not set, missing limits.",
+    "fr": "Objets d'un autre utilisateur atteints en changeant un identifiant, champs qu'un appelant ne devrait pas fixer, limites absentes."
+   }
+  },
+  {
+   "id": "soap",
+   "label": {
+    "en": "SOAP web services",
+    "fr": "Services web SOAP"
+   },
+   "adds": {
+    "en": "XML external entities, exposed service descriptions, signature of messages.",
+    "fr": "Entités XML externes, descriptions de service exposées, signature des messages."
+   }
+  }
+ ]
+}

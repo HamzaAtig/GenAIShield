@@ -1,0 +1,277 @@
+{
+ "about": "The frameworks a group of checks can answer to, and the entries of each that were read on their source. A group names entries of this file only (maps). To cite another entry, read it on its source, then add it here with its title.",
+ "frameworks": {
+  "iso27002": {
+   "title": "ISO/IEC 27002:2022, Information security controls",
+   "short": "ISO 27002",
+   "url": "https://www.iso.org/standard/75652.html",
+   "checked": "2026-12-31. The standard is paid. Each number and title was read in two tables of contents: the DIN edition of ISO/IEC 27002:2022-02 and the iTeh preview. The ISO catalogue page refused automated reading and was not opened.",
+   "entries": {
+    "5.15": {
+     "title": "Access control"
+    },
+    "5.17": {
+     "title": "Authentication information"
+    },
+    "8.2": {
+     "title": "Privileged access rights"
+    },
+    "8.3": {
+     "title": "Information access restriction"
+    },
+    "8.5": {
+     "title": "Secure authentication"
+    },
+    "8.8": {
+     "title": "Management of technical vulnerabilities"
+    },
+    "8.9": {
+     "title": "Configuration management"
+    },
+    "8.12": {
+     "title": "Data leakage prevention"
+    },
+    "8.20": {
+     "title": "Networks security"
+    },
+    "8.24": {
+     "title": "Use of cryptography"
+    },
+    "8.26": {
+     "title": "Application security requirements"
+    },
+    "8.29": {
+     "title": "Security testing in development and acceptance"
+    }
+   }
+  },
+  "dora": {
+   "title": "Regulation (EU) 2022/2554 on digital operational resilience for the financial sector (DORA)",
+   "short": "DORA",
+   "url": "https://eur-lex.europa.eu/eli/reg/2022/2554/oj",
+   "checked": "2026-12-31. Article headings read in the Official Journal text (OJ L 333, 27.12.2022) on the EU Publications Office repository. EUR-Lex refused automated reading: its address is given as the official identifier of the act.",
+   "entries": {
+    "art8": {
+     "title": "Identification",
+     "label": "Art. 8"
+    },
+    "art9": {
+     "title": "Protection and prevention",
+     "label": "Art. 9"
+    },
+    "art9.4": {
+     "title": "Protection and prevention, paragraph 4: access limitation and strong authentication",
+     "label": "Art. 9(4)"
+    },
+    "art10": {
+     "title": "Detection",
+     "label": "Art. 10"
+    },
+    "art24": {
+     "title": "General requirements for the performance of digital operational resilience testing",
+     "label": "Art. 24"
+    },
+    "art25": {
+     "title": "Testing of ICT tools and systems",
+     "label": "Art. 25"
+    },
+    "art26": {
+     "title": "Advanced testing of ICT tools, systems and processes based on TLPT",
+     "label": "Art. 26"
+    }
+   }
+  },
+  "attack": {
+   "title": "MITRE ATT&CK, Enterprise",
+   "short": "ATT&CK",
+   "url": "https://attack.mitre.org/",
+   "checked": "2026-12-31. Each technique page was opened.",
+   "entries": {
+    "T1190": {
+     "title": "Exploit Public-Facing Application",
+     "url": "https://attack.mitre.org/techniques/T1190/"
+    },
+    "T1078": {
+     "title": "Valid Accounts",
+     "url": "https://attack.mitre.org/techniques/T1078/"
+    },
+    "T1550.001": {
+     "title": "Use Alternate Authentication Material: Application Access Token",
+     "url": "https://attack.mitre.org/techniques/T1550/001/"
+    },
+    "T1606": {
+     "title": "Forge Web Credentials",
+     "url": "https://attack.mitre.org/techniques/T1606/"
+    },
+    "T1606.001": {
+     "title": "Forge Web Credentials: Web Cookies",
+     "url": "https://attack.mitre.org/techniques/T1606/001/"
+    },
+    "T1528": {
+     "title": "Steal Application Access Token",
+     "url": "https://attack.mitre.org/techniques/T1528/"
+    },
+    "T1539": {
+     "title": "Steal Web Session Cookie",
+     "url": "https://attack.mitre.org/techniques/T1539/"
+    },
+    "T1595": {
+     "title": "Active Scanning",
+     "url": "https://attack.mitre.org/techniques/T1595/"
+    },
+    "T1592": {
+     "title": "Gather Victim Host Information",
+     "url": "https://attack.mitre.org/techniques/T1592/"
+    },
+    "T1592.002": {
+     "title": "Gather Victim Host Information: Software",
+     "url": "https://attack.mitre.org/techniques/T1592/002/"
+    },
+    "T1566.002": {
+     "title": "Phishing: Spearphishing Link",
+     "url": "https://attack.mitre.org/techniques/T1566/002/"
+    },
+    "T1557": {
+     "title": "Adversary-in-the-Middle",
+     "url": "https://attack.mitre.org/techniques/T1557/"
+    }
+   }
+  },
+  "owasp-top10": {
+   "title": "OWASP Top 10:2025",
+   "short": "OWASP Top 10",
+   "url": "https://top10.owasp.org/",
+   "checked": "2026-12-31. 2025 is the current edition. Each category page was opened.",
+   "entries": {
+    "A01:2025": {
+     "title": "Broken Access Control",
+     "url": "https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/"
+    },
+    "A04:2025": {
+     "title": "Cryptographic Failures",
+     "url": "https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/"
+    },
+    "A02:2025": {
+     "title": "Security Misconfiguration",
+     "url": "https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/"
+    },
+    "A07:2025": {
+     "title": "Authentication Failures",
+     "url": "https://top10.owasp.org/2025/A07_2025-Authentication_Failures/"
+    }
+   }
+  },
+  "owasp-api": {
+   "title": "OWASP API Security Top 10 2023",
+   "short": "OWASP API",
+   "url": "https://api-security.owasp.org/editions/2023/en/0x11-t10/",
+   "checked": "2026-12-31. Each page was opened.",
+   "entries": {
+    "API1:2023": {
+     "title": "Broken Object Level Authorization",
+     "url": "https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/"
+    },
+    "API2:2023": {
+     "title": "Broken Authentication",
+     "url": "https://api-security.owasp.org/editions/2023/en/0xa2-broken-authentication/"
+    },
+    "API5:2023": {
+     "title": "Broken Function Level Authorization",
+     "url": "https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/"
+    },
+    "API8:2023": {
+     "title": "Security Misconfiguration",
+     "url": "https://api-security.owasp.org/editions/2023/en/0xa8-security-misconfiguration/"
+    }
+   }
+  },
+  "cwe": {
+   "title": "MITRE Common Weakness Enumeration",
+   "short": "",
+   "url": "https://cwe.mitre.org/",
+   "checked": "2026-12-31, with the sources of the groups.",
+   "entries": {
+    "CWE-200": {
+     "title": "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor",
+     "url": "https://cwe.mitre.org/data/definitions/200.html"
+    },
+    "CWE-209-INFO": {
+     "title": "CWE-209: Error Message Containing Sensitive Information",
+     "url": "https://cwe.mitre.org/data/definitions/209.html"
+    },
+    "CWE-693": {
+     "title": "CWE-693: Protection Mechanism Failure",
+     "url": "https://cwe.mitre.org/data/definitions/693.html"
+    },
+    "CWE-306": {
+     "title": "CWE-306 Missing Authentication for Critical Functionality",
+     "url": "https://cwe.mitre.org/data/definitions/306.html"
+    },
+    "CWE-209": {
+     "title": "CWE-209 Generation of Error Message Containing Sensitive Information",
+     "url": "https://cwe.mitre.org/data/definitions/209.html"
+    },
+    "CWE-347": {
+     "title": "CWE-347 Improper Verification of Cryptographic Signature",
+     "url": "https://cwe.mitre.org/data/definitions/347.html"
+    },
+    "CWE-345": {
+     "title": "CWE-345 Insufficient Verification of Data Authenticity",
+     "url": "https://cwe.mitre.org/data/definitions/345.html"
+    },
+    "CWE-1391": {
+     "title": "CWE-1391: Use of Weak Credentials",
+     "url": "https://cwe.mitre.org/data/definitions/1391.html"
+    },
+    "CWE-326": {
+     "title": "CWE-326: Inadequate Encryption Strength",
+     "url": "https://cwe.mitre.org/data/definitions/326.html"
+    },
+    "CWE-601": {
+     "title": "CWE-601: URL Redirection to Untrusted Site",
+     "url": "https://cwe.mitre.org/data/definitions/601.html"
+    },
+    "CWE-1004": {
+     "title": "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag",
+     "url": "https://cwe.mitre.org/data/definitions/1004.html"
+    },
+    "CWE-1021": {
+     "title": "CWE-1021: Improper Restriction of Rendered UI Layers or Frames",
+     "url": "https://cwe.mitre.org/data/definitions/1021.html"
+    },
+    "CWE-285": {
+     "title": "CWE-285: Improper Authorization",
+     "url": "https://cwe.mitre.org/data/definitions/285.html"
+    }
+   }
+  },
+  "owasp-wstg": {
+   "title": "OWASP Web Security Testing Guide",
+   "short": "",
+   "url": "https://owasp.org/www-project-web-security-testing-guide/",
+   "checked": "2026-12-31, with the sources of the groups.",
+   "entries": {
+    "WSTG-INFO-02": {
+     "title": "OWASP WSTG: Fingerprint Web Server",
+     "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server"
+    },
+    "WSTG-CONF-06": {
+     "title": "OWASP WSTG: Test HTTP Methods",
+     "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods"
+    },
+    "WSTG-CONF-02": {
+     "title": "OWASP WSTG: Test Application Platform Configuration",
+     "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/02-Test_Application_Platform_Configuration"
+    },
+    "WSTG-ATHZ-05": {
+     "title": "OWASP WSTG: Testing for OAuth Weaknesses",
+     "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/05-Authorization_Testing/05-Testing_for_OAuth_Weaknesses"
+    },
+    "WSTG-ATHZ-02": {
+     "title": "OWASP WSTG-ATHZ-02 Bypassing Authorization Schema",
+     "url": "https://wstg.owasp.org/latest/09-Authorization/02-Bypassing_Authorization_Schema"
+    }
+   }
+  }
+ }
+}

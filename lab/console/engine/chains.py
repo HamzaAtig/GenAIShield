@@ -14,18 +14,8 @@ that is not written yet stops there, and says so: the path is not closed, it is 
 #   held     the capability was not granted, and its check ran: the defense held, the chain stops
 #   untested the check that would grant it is not written yet: the chain stops, the path is open
 
-# A chain: an id, the technologies that make it relevant, and its links in order.
-# Each link names the capability it needs and the group of checks that would grant it.
-CHAINS = (
-    {"id": "forge-then-admin", "techs": ("jwt", "oidc", "sso", "keycloak"),
-     "links": ({"cap": "forge_token", "by": "id.jwt.weak"}, {"cap": "act_as_admin", "by": "id.authz.admin"})},
-    {"id": "open-then-admin", "techs": (),
-     "links": ({"cap": "reach_without_token", "by": "id.entry"}, {"cap": "act_as_admin", "by": "id.authz.admin"})},
-    {"id": "forge-then-replay", "techs": ("jwt", "sso", "keycloak", "oidc", "saml"),
-     "links": ({"cap": "forge_token", "by": "id.jwt.weak"}, {"cap": "replay_token", "by": "id.sso.audience"})},
-    {"id": "phish-then-forge", "techs": ("sso", "keycloak", "oidc"),
-     "links": ({"cap": "steal_login_code", "by": "id.sso.redirect"}, {"cap": "forge_token", "by": "id.jwt.weak"})},
-)
+# The chains are data, in the packs: an id, the technologies that make it relevant, and its links in
+# order. Each link names the capability it needs and the group of checks that would grant it.
 
 
 def build(run):
@@ -35,7 +25,8 @@ def build(run):
     judged = {v["finding"] for v in run.verdicts}
     stack = run.stack()
     chains = []
-    for chain in CHAINS:
+    from . import core
+    for chain in core.CATALOGUE.chains:
         if chain["techs"] and not (set(chain["techs"]) & stack):
             continue                                       # not a path for this target
         links, reached, stopped = [], 0, None
