@@ -225,3 +225,24 @@ func TestQuotaUpdateSuccess(t *testing.T) {
 		t.Errorf("body wrong: %s", rec.Body.String())
 	}
 }
+
+func TestQuotaUpdateMalformedBody(t *testing.T) {
+	writer := &fakeWriter{}
+	h := NewTenantQuotaUpdate(writer, QuotaDefaults{RequestsPerMinute: 120, TokensPerMinute: 100000})
+	req := httptest.NewRequest(http.MethodPost, "/actuator/tenantquota/t1", strings.NewReader(`{"requestsPerMinute":"many"}`))
+	req.SetPathValue("tenantId", "t1")
+	req = req.WithContext(auth.WithTenant(context.Background(), "t1"))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != 400 {
+		t.Fatalf("want 400, got %d", rec.Code)
+	}
+	// Same shape as the Java ApiExceptionHandler, nothing of the parser.
+	if !strings.Contains(rec.Body.String(), `"error":"bad_request"`) || !strings.Contains(rec.Body.String(), `"message":"Invalid request"`) {
+		t.Errorf("body not aligned with Java: %s", rec.Body.String())
+	}
+	if writer.called {
+		t.Error("writer must not run on a malformed body")
+	}
+}

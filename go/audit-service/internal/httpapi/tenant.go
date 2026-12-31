@@ -25,6 +25,13 @@ type TenantWriter interface {
 
 const deniedOtherTenant = "an OPS may only change its own tenant"
 
+// badRequest writes the shape the Java ApiExceptionHandler returns for a body that cannot be read
+// or bound: a fixed message that gives nothing of the parser away. A value the registry refuses is
+// reported with its own message instead (the endpoint catches it before this shape applies).
+func badRequest(w http.ResponseWriter) {
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad_request", "message": "Invalid request"})
+}
+
 // PolicyDefaults is the baseline a tenant runs on without an override.
 type PolicyDefaults struct {
 	ModerationWarn  float64
@@ -139,7 +146,7 @@ func (h *TenantPolicyUpdate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		RejectPoisoned  *bool    `json:"rejectPoisoned"`
 	}
 	if err := decodeBody(r, &body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "malformed request body"})
+		badRequest(w)
 		return
 	}
 	defaults := store.TenantPolicy{
@@ -182,7 +189,7 @@ func (h *TenantQuotaUpdate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		TokensPerMinute   *int64 `json:"tokensPerMinute"`
 	}
 	if err := decodeBody(r, &body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "malformed request body"})
+		badRequest(w)
 		return
 	}
 	defaults := store.TenantQuota{RequestsPerMinute: h.defaults.RequestsPerMinute, TokensPerMinute: h.defaults.TokensPerMinute}

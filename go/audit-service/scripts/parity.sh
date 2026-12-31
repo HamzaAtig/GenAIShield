@@ -152,6 +152,8 @@ post_compare "/actuator/tenantpolicy/tenant-a" '{"moderationWarn":5,"moderationB
 post_compare "/actuator/tenantquota/tenant-a"  '{"requestsPerMinute":30,"tokensPerMinute":5000}' || fail=1
 # A refused value: 400 with the same message, no change.
 post_compare "/actuator/tenantquota/tenant-a"  '{"requestsPerMinute":-1}' || fail=1
+# A malformed body (a string where a number is expected).
+post_compare "/actuator/tenantquota/tenant-a"  '{"requestsPerMinute":"many"}' || fail=1
 # Another tenant: 403, no change.
 post_compare "/actuator/tenantpolicy/tenant-b" '{"moderationWarn":3}' || fail=1
 # Sentinel release: a missing caller reports false; a present caller reports true.
